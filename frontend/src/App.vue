@@ -1,7 +1,321 @@
 <script setup lang="ts">
-import HelloWorld from './components/HelloWorld.vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import type { Session, Subscription } from '@supabase/supabase-js'
+import { filterBots } from './features/bots/filterBots'
+import { getSupabaseClient } from './lib/supabase'
+import type { BotRecord } from './types/database'
+
+const session = ref<Session | null>(null)
+const bots = ref<BotRecord[]>([])
+const searchQuery = ref('')
+const selectedCategory = ref('Todas')
+const isLoading = ref(true)
+const errorMessage = ref('')
+
+let authSubscription: Subscription | undefined
+let requestId = 0
+let authInitialized = false
+
+const categories = computed(() => [
+  'Todas',
+  ...new Set(bots.value.map((bot) => bot.category || 'Sin categoría').sort((a, b) => a.localeCompare(b, 'es'))),
+])
+
+const filteredBots = computed(() =>
+  filterBots(bots.value, searchQuery.value, selectedCategory.value),
+)
+
+async function loadBots(userId: string): Promise<void> {
+  const currentRequest = ++requestId
+  isLoading.value = true
+  errorMessage.value = ''
+
+  try {
+    const client = getSupabaseClient()
+    const { data, error } = await client
+      .from('bots')
+      .select('*')
+      .order('name', { ascending: true })
+
+    if (error) throw error
+    if (currentRequest === requestId && session.value?.user.id === userId) {
+      bots.value = data
+    }
+  } catch (error) {
+    if (currentRequest === requestId) {
+      errorMessage.value = error instanceof Error
+        ? `No se pudo cargar el bolso: ${error.message}`
+        : 'No se pudo cargar el bolso. Inténtalo de nuevo.'
+    }
+  } finally {
+    if (currentRequest === requestId) isLoading.value = false
+  }
+}
+
+function onAuthStateChange(nextSession: Session | null): void {
+  const previousUserId = session.value?.user.id
+  session.value = nextSession
+
+  if (!authInitialized) return
+
+  if (!nextSession) {
+    requestId += 1
+    bots.value = []
+    isLoading.value = false
+    errorMessage.value = ''
+    return
+  }
+
+  if (nextSession.user.id !== previousUserId) {
+    bots.value = []
+    void loadBots(nextSession.user.id)
+  }
+}
+
+onMounted(async () => {
+  try {
+    const client = getSupabaseClient()
+    const { data, error } = await client.auth.getSession()
+    if (error) throw error
+
+    session.value = data.session
+    authInitialized = true
+    authSubscription = client.auth.onAuthStateChange((_event, nextSession) => {
+      onAuthStateChange(nextSession)
+    }).data.subscription
+
+    if (data.session) {
+      await loadBots(data.session.user.id)
+    } else {
+      isLoading.value = false
+    }
+  } catch (error) {
+    isLoading.value = false
+    errorMessage.value = error instanceof Error
+      ? error.message
+      : 'No se pudo iniciar la aplicación. Revisa la configuración de Supabase.'
+  }
+})
+
+onUnmounted(() => authSubscription?.unsubscribe())
+
+async function signInWithDiscord(): Promise<void> {
+  errorMessage.value = ''
+  try {
+    const { error } = await getSupabaseClient().auth.signInWithOAuth({
+      provider: 'discord',
+      options: {
+        scopes: 'identify guilds',
+        redirectTo: window.location.origin,
+      },
+    })
+    if (error) throw error
+  } catch (error) {
+    errorMessage.value = error instanceof Error
+      ? `No se pudo iniciar sesión: ${error.message}`
+      : 'No se pudo iniciar sesión con Discord.'
+  }
+}
+
+async function signOut(): Promise<void> {
+  errorMessage.value = ''
+  try {
+    const { error } = await getSupabaseClient().auth.signOut()
+    if (error) throw error
+  } catch (error) {
+    errorMessage.value = error instanceof Error
+      ? `No se pudo cerrar sesión: ${error.message}`
+      : 'No se pudo cerrar sesión.'
+  }
+}
 </script>
 
 <template>
-  <HelloWorld />
+  <div class="app-shell">
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="BotBag, inicio">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none">
+            <path d="M5 8.5h14l1 12H4l1-12Z" />
+            <path d="M9 9V6a3 3 0 0 1 6 0v3" />
+            <path d="M9 14h.01M15 14h.01" />
+          </svg>
+        </span>
+        <span>botbag<span class="brand-period">.</span></span>
+      </a>
+
+      <div class="sidebar-label">ESPACIO PERSONAL</div>
+      <nav class="side-nav" aria-label="Navegación principal">
+        <a class="nav-link nav-link-active" href="#inventario" aria-current="page">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="4" y="4" width="6" height="6" rx="1.5" />
+            <rect x="14" y="4" width="6" height="6" rx="1.5" />
+            <rect x="4" y="14" width="6" height="6" rx="1.5" />
+            <rect x="14" y="14" width="6" height="6" rx="1.5" />
+          </svg>
+          Mi inventario
+          <span class="nav-count">{{ bots.length }}</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-label category-heading">CATEGORÍAS</div>
+      <nav class="category-nav" aria-label="Filtrar por categoría">
+        <button
+          v-for="category in categories"
+          :key="category"
+          class="category-link"
+          :class="{ 'category-link-active': selectedCategory === category }"
+          type="button"
+          :aria-pressed="selectedCategory === category"
+          @click="selectedCategory = category"
+        >
+          <span class="category-dot" :class="{ 'category-dot-all': category === 'Todas' }"></span>
+          <span class="category-name">{{ category }}</span>
+          <span v-if="category === 'Todas'" class="category-count">{{ bots.length }}</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <div class="privacy-note">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 3 19 6v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3Z" />
+            <path d="m9 12 2 2 4-4" />
+          </svg>
+          <span>Tu colección es privada</span>
+        </div>
+        <span class="sidebar-version">BOTBAG · TU COLECCIÓN DE BOTS</span>
+      </div>
+    </aside>
+
+    <main id="inventario" class="main-content">
+      <header class="topbar">
+        <div class="breadcrumb"><span>Mi espacio</span><span class="breadcrumb-separator">/</span>Inventario</div>
+        <div v-if="session" class="account-area">
+          <span class="account-name">{{ session.user.user_metadata.full_name || session.user.user_metadata.name || 'Mi cuenta' }}</span>
+          <img
+            v-if="session.user.user_metadata.avatar_url"
+            class="account-avatar"
+            :src="session.user.user_metadata.avatar_url"
+            alt=""
+          />
+          <span v-else class="account-avatar account-avatar-fallback" aria-hidden="true">B</span>
+          <button class="sign-out-button" type="button" @click="signOut">Salir</button>
+        </div>
+        <button v-else class="login-link" type="button" @click="signInWithDiscord">
+          Conectar Discord
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M7 17 17 7M7 7h10v10" />
+          </svg>
+        </button>
+      </header>
+
+      <section class="inventory">
+        <div class="page-heading">
+          <div>
+            <div class="eyebrow"><span class="eyebrow-dot"></span> TU COLECCIÓN PERSONAL</div>
+            <h1>Mi bolso<span class="heading-period">.</span></h1>
+            <p class="page-description">Todos tus bots favoritos, listos para cualquier servidor.</p>
+          </div>
+          <div class="bot-total" aria-live="polite">
+            <span class="bot-total-number">{{ bots.length.toString().padStart(2, '0') }}</span>
+            <span class="bot-total-label">BOTS<br />GUARDADOS</span>
+          </div>
+        </div>
+
+        <div class="toolbar">
+          <label class="search-box">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <circle cx="10.8" cy="10.8" r="6.8" />
+              <path d="m16 16 4 4" />
+            </svg>
+            <input
+              v-model="searchQuery"
+              type="search"
+              placeholder="Buscar bots, notas..."
+              aria-label="Buscar bots por nombre, descripción, categoría o notas"
+            />
+            <kbd>/</kbd>
+          </label>
+          <label class="toolbar-category">
+            <span>CATEGORÍA</span>
+            <select v-model="selectedCategory" aria-label="Filtrar por categoría">
+              <option v-for="category in categories" :key="category" :value="category">
+                {{ category }}
+              </option>
+            </select>
+          </label>
+        </div>
+
+        <div v-if="errorMessage" class="notice notice-error" role="alert">
+          <span>{{ errorMessage }}</span>
+          <button v-if="session" type="button" @click="loadBots(session.user.id)">Reintentar</button>
+        </div>
+
+        <div v-if="!session && !isLoading && !errorMessage" class="status-panel sign-in-panel">
+          <span class="status-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M12 3 19 6v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3Z" /><path d="M12 10v4m0 3h.01" /></svg>
+          </span>
+          <h2>Conecta tu cuenta para abrir el bolso</h2>
+          <p>Inicia sesión con Discord para ver tu colección privada de bots.</p>
+          <button class="primary-button" type="button" @click="signInWithDiscord">Continuar con Discord</button>
+        </div>
+
+        <div v-else-if="isLoading" class="status-panel" role="status" aria-live="polite">
+          <span class="loading-spinner" aria-hidden="true"></span>
+          <p>Cargando tu colección...</p>
+        </div>
+
+        <div v-else-if="session && bots.length === 0 && !errorMessage" class="status-panel">
+          <span class="status-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none"><path d="M5 8.5h14l1 12H4l1-12Z" /><path d="M9 9V6a3 3 0 0 1 6 0v3" /></svg>
+          </span>
+          <h2>Tu bolso está listo</h2>
+          <p>Cuando guardes bots, aparecerán aquí para que los encuentres fácilmente.</p>
+        </div>
+
+        <div v-else-if="session && filteredBots.length === 0 && !errorMessage" class="status-panel compact-status">
+          <h2>No encontramos bots</h2>
+          <p>Prueba con otra búsqueda o selecciona una categoría diferente.</p>
+          <button class="text-button" type="button" @click="searchQuery = ''; selectedCategory = 'Todas'">
+            Limpiar filtros
+          </button>
+        </div>
+
+        <section v-else-if="session && !errorMessage" class="bot-grid" aria-label="Bots guardados">
+          <article v-for="(bot, index) in filteredBots" :key="bot.id" class="bot-card">
+            <div class="card-topline">
+              <span class="card-index">{{ String(index + 1).padStart(2, '0') }}</span>
+              <span class="card-category">{{ bot.category || 'Sin categoría' }}</span>
+            </div>
+            <div class="bot-identity">
+              <img v-if="bot.avatar_url" class="bot-avatar" :src="bot.avatar_url" :alt="`Avatar de ${bot.name}`" />
+              <span v-else class="bot-avatar bot-avatar-fallback" aria-hidden="true">{{ bot.name.slice(0, 1).toUpperCase() }}</span>
+              <div class="bot-name-wrap">
+                <h2 class="bot-name">{{ bot.name }}</h2>
+                <span class="bot-id">ID · {{ bot.client_id }}</span>
+              </div>
+              <span class="bot-status-dot" title="Guardado en tu bolso"></span>
+            </div>
+            <p v-if="bot.description" class="bot-description">{{ bot.description }}</p>
+            <div class="card-divider"></div>
+            <div class="notes-label">
+              <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Z" />
+                <path d="M14 3v6h6m-11 5h6m-6 4h6" />
+              </svg>
+              NOTAS
+            </div>
+            <p class="bot-notes" :class="{ 'bot-notes-empty': !bot.notes.trim() }">
+              {{ bot.notes.trim() || 'Sin notas de configuración' }}
+            </p>
+          </article>
+        </section>
+
+        <footer v-if="session && !isLoading && bots.length > 0" class="inventory-footer">
+          <span>MOSTRANDO {{ filteredBots.length }} DE {{ bots.length }} BOTS</span>
+          <span>BOTBAG <span class="footer-period">●</span> HECHO PARA TU SERVIDOR</span>
+        </footer>
+      </section>
+    </main>
+  </div>
 </template>
