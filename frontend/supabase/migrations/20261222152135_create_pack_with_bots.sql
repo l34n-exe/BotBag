@@ -1,5 +1,5 @@
 alter table public.pack_bots
-  add column sort_order integer;
+  add column if not exists sort_order integer;
 
 with ordered_pack_bots as (
   select
@@ -15,8 +15,22 @@ where pack_bot.pack_id = ordered_pack_bots.pack_id
   and pack_bot.bot_id = ordered_pack_bots.bot_id;
 
 alter table public.pack_bots
-  alter column sort_order set not null,
-  add constraint pack_bots_pack_sort_order_key unique (pack_id, sort_order);
+  alter column sort_order set not null;
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'pack_bots_pack_sort_order_key'
+      and conrelid = 'public.pack_bots'::regclass
+  ) then
+    alter table public.pack_bots
+      add constraint pack_bots_pack_sort_order_key
+      unique (pack_id, sort_order);
+  end if;
+end;
+$$;
 
 create or replace function public.create_pack_with_bots(
   p_name text,

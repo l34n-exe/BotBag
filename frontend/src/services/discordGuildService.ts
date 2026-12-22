@@ -30,26 +30,23 @@ export function parseDiscordGuilds(payload: unknown): DiscordGuild[] {
       !isRecord(guild) ||
       typeof guild.id !== 'string' ||
       !/^\d{17,20}$/.test(guild.id) ||
-      typeof guild.name !== 'string' ||
-      (guild.owner !== undefined && typeof guild.owner !== 'boolean')
+      typeof guild.name !== 'string'
     ) {
       throw new DiscordGuildServiceError('Discord devolvió un servidor con datos inválidos.')
     }
 
-    let canManage = guild.owner === true
-    if (!canManage) {
-      const permissions = guild.permissions
-      if (
-        (typeof permissions !== 'string' &&
-          (typeof permissions !== 'number' || !Number.isSafeInteger(permissions))) ||
-        !/^\d+$/.test(String(permissions))
-      ) {
-        throw new DiscordGuildServiceError('Discord devolvió permisos de servidor inválidos.')
-      }
-
-      const bitfield = BigInt(permissions)
-      canManage = (bitfield & (ADMINISTRATOR_PERMISSION | MANAGE_GUILD_PERMISSION)) !== 0n
+    const permissions = guild.permissions
+    if (
+      (typeof permissions !== 'string' &&
+        (typeof permissions !== 'number' || !Number.isSafeInteger(permissions))) ||
+      !/^\d+$/.test(String(permissions))
+    ) {
+      throw new DiscordGuildServiceError('Discord devolvió permisos de servidor inválidos.')
     }
+
+    const bitfield = BigInt(permissions)
+    const canManage =
+      (bitfield & (ADMINISTRATOR_PERMISSION | MANAGE_GUILD_PERMISSION)) !== 0n
 
     if (canManage) manageableGuilds.push({ id: guild.id, name: guild.name })
   }

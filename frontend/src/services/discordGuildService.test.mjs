@@ -6,7 +6,7 @@ import {
   parseDiscordGuilds,
 } from './discordGuildService.ts'
 
-test('returns only servers the user owns or can manage', () => {
+test('returns only servers with administrator or manage-guild permission bits', () => {
   assert.deepEqual(
     parseDiscordGuilds([
       { id: '12345678901234567', name: 'Community', permissions: '32' },
@@ -17,8 +17,16 @@ test('returns only servers the user owns or can manage', () => {
     [
       { id: '12345678901234568', name: 'Admin' },
       { id: '12345678901234567', name: 'Community' },
-      { id: '12345678901234569', name: 'Owner' },
     ],
+  )
+})
+
+test('requires a permission bitfield even when the user owns the server', () => {
+  assert.throws(
+    () => parseDiscordGuilds([
+      { id: '12345678901234569', name: 'Owner', owner: true },
+    ]),
+    (error) => error instanceof DiscordGuildServiceError,
   )
 })
 
@@ -36,7 +44,7 @@ test('requests the current user guild list with the provider token', async () =>
     assert.equal(url, 'https://discord.com/api/v10/users/@me/guilds')
     assert.equal(options.headers.Authorization, 'Bearer provider-token')
     return Response.json([
-      { id: '12345678901234567', name: 'My server', owner: true },
+      { id: '12345678901234567', name: 'My server', owner: true, permissions: '32' },
     ])
   })
 
