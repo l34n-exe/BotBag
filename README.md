@@ -20,3 +20,5 @@ BotBag resuelve la necesidad para administradores individuales de Discord al ofr
 Con la sesión de Discord iniciada, selecciona **Agregar bot**, ingresa el ID de aplicación o un enlace OAuth2 de Discord y solicita la previsualización. Revisa los metadatos, elige una categoría y añade notas personales antes de guardar. Para modificar un registro existente, usa **Editar** en su tarjeta.
 
 La base de datos impone unicidad por usuario e ID de aplicación. Si PostgreSQL devuelve el error `23505`, la interfaz muestra **Bot ya registrado** y conserva el formulario para corregirlo.
+
+Al iniciar sesión con Discord (scope `guilds`), el selector de la cabecera carga los servidores donde tienes permisos de administración. Selecciona uno y pulsa **Invitar** en la tarjeta del bot: BotBag abre Discord en una pestaña nueva con los permisos guardados y el servidor de destino bloqueado. La migración `add_bot_permissions` añade el campo decimal de permisos al catálogo. Como BotBag usa Supabase remoto, aplícala al proyecto vinculado con `cd frontend && npx supabase db push --remote`.

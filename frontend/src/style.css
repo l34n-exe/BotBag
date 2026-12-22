@@ -261,6 +261,32 @@ input:focus-visible {
   gap: 11px;
 }
 
+.guild-selector {
+  display: grid;
+  gap: 3px;
+  color: #898b80;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+}
+
+.guild-selector select {
+  max-width: 190px;
+  padding: 5px 22px 5px 8px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--paper);
+  color: #55574f;
+  cursor: pointer;
+  font-size: 10px;
+  letter-spacing: normal;
+}
+
+.guild-selector select:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
 .account-name {
   max-width: 180px;
   overflow: hidden;
@@ -858,6 +884,10 @@ input:focus-visible {
     display: none;
   }
 
+  .guild-selector select {
+    max-width: 120px;
+  }
+
   .toolbar-category {
     gap: 7px;
     padding-left: 10px;
@@ -928,6 +958,26 @@ input:focus-visible {
   color: #74766d;
   cursor: pointer;
   font-size: 9px;
+}
+
+.card-invite-button {
+  padding: 3px 7px;
+  border: 1px solid #dce3d5;
+  border-radius: 4px;
+  background: #f1f4ed;
+  color: var(--green-dark);
+  cursor: pointer;
+  font-size: 9px;
+  font-weight: 650;
+}
+
+.card-invite-button:hover:not(:disabled) {
+  background: #e9eee3;
+}
+
+.card-invite-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 .card-edit-button:hover {

@@ -26,6 +26,7 @@ const emit = defineEmits<{
 }>()
 
 const input = ref('')
+const permissions = ref('0')
 const selectedCategory = ref('Sin categoría')
 const notes = ref('')
 const preview = ref<BotPreview | null>(null)
@@ -55,6 +56,7 @@ watch(
     if (!open) return
 
     input.value = bot?.client_id ?? ''
+    permissions.value = bot?.permissions ?? '0'
     selectedCategory.value = bot?.category || 'Sin categoría'
     notes.value = bot?.notes ?? ''
     preview.value = bot
@@ -90,6 +92,7 @@ async function lookupBot(): Promise<void> {
   isLookingUp.value = true
 
   try {
+    permissions.value = parseDiscordBotInput(input.value).permissions
     const metadata = await fetchDiscordBotMetadata(input.value)
     setPreview(metadata)
   } catch (error) {
@@ -106,6 +109,10 @@ async function saveBot(): Promise<void> {
   if (!botPreview || isSaving.value) return
 
   errorMessage.value = ''
+  if (!/^\d+$/.test(permissions.value)) {
+    errorMessage.value = 'Los permisos del bot deben ser un número entero no negativo.'
+    return
+  }
   isSaving.value = true
 
   try {
@@ -113,6 +120,7 @@ async function saveBot(): Promise<void> {
       props.userId,
       {
         client_id: botPreview.id,
+        permissions: permissions.value,
         name: botPreview.name,
         description: botPreview.description,
         avatar_url: botPreview.avatarUrl,
@@ -211,6 +219,19 @@ function close(): void {
               <p>{{ currentPreview.description || 'Este bot no tiene una descripción pública.' }}</p>
             </div>
           </section>
+
+          <label class="form-field">
+            <span>Permisos de Discord</span>
+            <input
+              v-model="permissions"
+              type="text"
+              inputmode="numeric"
+              pattern="[0-9]+"
+              required
+              placeholder="0"
+              :disabled="isSaving"
+            />
+          </label>
 
           <label class="form-field">
             <span>Categoría</span>

@@ -2,6 +2,7 @@ export type BotRecord = {
   id: string
   user_id: string
   client_id: string
+  permissions: string
   name: string
   description: string | null
   avatar_url: string | null

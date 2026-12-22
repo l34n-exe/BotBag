@@ -4,6 +4,8 @@ import type { Session, Subscription } from '@supabase/supabase-js'
 import BotFormModal from './components/BotFormModal.vue'
 import { filterBots } from './features/bots/filterBots'
 import { getSupabaseClient } from './lib/supabase'
+import { fetchDiscordGuilds, type DiscordGuild } from './services/discordGuildService'
+import { generateDiscordInviteUrl } from './services/discordInviteService'
 import type { BotRecord } from './types/database'
 
 const session = ref<Session | null>(null)
@@ -14,9 +16,15 @@ const isLoading = ref(true)
 const errorMessage = ref('')
 const isBotModalOpen = ref(false)
 const editingBot = ref<BotRecord | null>(null)
+const guilds = ref<DiscordGuild[]>([])
+const selectedGuildId = ref('')
+const isGuildsLoading = ref(false)
+const guildsError = ref('')
+const inviteError = ref('')
 
 let authSubscription: Subscription | undefined
 let requestId = 0
+let guildRequestId = 0
 let authInitialized = false
 
 const categories = computed(() => [
@@ -42,6 +50,60 @@ function onBotSaved(savedBot: BotRecord): void {
     bots.value[existingIndex] = savedBot
   }
   bots.value.sort((a, b) => a.name.localeCompare(b.name, 'es'))
+}
+
+async function loadGuilds(currentSession: Session): Promise<void> {
+  const currentRequest = ++guildRequestId
+  const providerToken = currentSession.provider_token
+  guildsError.value = ''
+
+  if (!providerToken) {
+    guilds.value = []
+    selectedGuildId.value = ''
+    isGuildsLoading.value = false
+    guildsError.value = 'No hay autorización de Discord para leer tus servidores. Vuelve a conectar tu cuenta.'
+    return
+  }
+
+  isGuildsLoading.value = true
+  try {
+    const availableGuilds = await fetchDiscordGuilds(providerToken)
+    if (currentRequest !== guildRequestId || session.value?.user.id !== currentSession.user.id) return
+
+    guilds.value = availableGuilds
+    if (!availableGuilds.some((guild) => guild.id === selectedGuildId.value)) {
+      selectedGuildId.value = availableGuilds[0]?.id ?? ''
+    }
+  } catch (error) {
+    if (currentRequest === guildRequestId) {
+      guilds.value = []
+      selectedGuildId.value = ''
+      guildsError.value = error instanceof Error
+        ? error.message
+        : 'No se pudieron cargar tus servidores de Discord.'
+    }
+  } finally {
+    if (currentRequest === guildRequestId) isGuildsLoading.value = false
+  }
+}
+
+function inviteBot(bot: BotRecord): void {
+  inviteError.value = ''
+  try {
+    if (!selectedGuildId.value) {
+      throw new Error('Selecciona un servidor antes de invitar el bot.')
+    }
+    const inviteUrl = generateDiscordInviteUrl({
+      clientId: bot.client_id,
+      permissions: bot.permissions,
+      guildId: selectedGuildId.value,
+    })
+    window.open(inviteUrl, '_blank', 'noopener,noreferrer')
+  } catch (error) {
+    inviteError.value = error instanceof Error
+      ? error.message
+      : 'No se pudo generar el enlace de invitación.'
+  }
 }
 
 async function loadBots(userId: string): Promise<void> {
@@ -72,14 +134,20 @@ async function loadBots(userId: string): Promise<void> {
 }
 
 function onAuthStateChange(nextSession: Session | null): void {
-  const previousUserId = session.value?.user.id
+  const previousSession = session.value
+  const previousUserId = previousSession?.user.id
   session.value = nextSession
 
   if (!authInitialized) return
 
   if (!nextSession) {
     requestId += 1
+    guildRequestId += 1
     bots.value = []
+    guilds.value = []
+    selectedGuildId.value = ''
+    guildsError.value = ''
+    inviteError.value = ''
     isBotModalOpen.value = false
     editingBot.value = null
     isLoading.value = false
@@ -90,6 +158,9 @@ function onAuthStateChange(nextSession: Session | null): void {
   if (nextSession.user.id !== previousUserId) {
     bots.value = []
     void loadBots(nextSession.user.id)
+    void loadGuilds(nextSession)
+  } else if (nextSession.provider_token !== previousSession?.provider_token && nextSession.provider_token) {
+    void loadGuilds(nextSession)
   }
 }
 
@@ -107,6 +178,7 @@ onMounted(async () => {
 
     if (data.session) {
       await loadBots(data.session.user.id)
+      await loadGuilds(data.session)
     } else {
       isLoading.value = false
     }
@@ -213,6 +285,21 @@ async function signOut(): Promise<void> {
         <div class="breadcrumb"><span>Mi espacio</span><span class="breadcrumb-separator">/</span>Inventario</div>
         <div v-if="session" class="account-area">
           <span class="account-name">{{ session.user.user_metadata.full_name || session.user.user_metadata.name || 'Mi cuenta' }}</span>
+          <label class="guild-selector">
+            <span>INVITAR EN</span>
+            <select
+              v-model="selectedGuildId"
+              aria-label="Servidor de destino"
+              :disabled="isGuildsLoading || guilds.length === 0"
+            >
+              <option value="" disabled>
+                {{ isGuildsLoading ? 'Cargando servidores…' : guilds.length ? 'Selecciona servidor' : 'Sin servidores' }}
+              </option>
+              <option v-for="guild in guilds" :key="guild.id" :value="guild.id">
+                {{ guild.name }}
+              </option>
+            </select>
+          </label>
           <img
             v-if="session.user.user_metadata.avatar_url"
             class="account-avatar"
@@ -280,6 +367,12 @@ async function signOut(): Promise<void> {
           <span>{{ errorMessage }}</span>
           <button v-if="session" type="button" @click="loadBots(session.user.id)">Reintentar</button>
         </div>
+        <div v-if="guildsError" class="notice notice-error" role="alert">
+          {{ guildsError }}
+        </div>
+        <div v-if="inviteError" class="notice notice-error" role="alert">
+          {{ inviteError }}
+        </div>
 
         <div v-if="!session && !isLoading && !errorMessage" class="status-panel sign-in-panel">
           <span class="status-icon" aria-hidden="true">
@@ -317,6 +410,15 @@ async function signOut(): Promise<void> {
               <span class="card-index">{{ String(index + 1).padStart(2, '0') }}</span>
               <div class="card-actions">
                 <span class="card-category">{{ bot.category || 'Sin categoría' }}</span>
+                <button
+                  class="card-invite-button"
+                  type="button"
+                  :disabled="!selectedGuildId"
+                  :aria-label="`Invitar ${bot.name} al servidor seleccionado`"
+                  @click="inviteBot(bot)"
+                >
+                  Invitar
+                </button>
                 <button
                   class="card-edit-button"
                   type="button"
