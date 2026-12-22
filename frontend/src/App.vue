@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import type { Session, Subscription } from '@supabase/supabase-js'
+import BotFormModal from './components/BotFormModal.vue'
 import { filterBots } from './features/bots/filterBots'
 import { getSupabaseClient } from './lib/supabase'
 import type { BotRecord } from './types/database'
@@ -11,6 +12,8 @@ const searchQuery = ref('')
 const selectedCategory = ref('Todas')
 const isLoading = ref(true)
 const errorMessage = ref('')
+const isBotModalOpen = ref(false)
+const editingBot = ref<BotRecord | null>(null)
 
 let authSubscription: Subscription | undefined
 let requestId = 0
@@ -20,10 +23,26 @@ const categories = computed(() => [
   'Todas',
   ...new Set(bots.value.map((bot) => bot.category || 'Sin categoría').sort((a, b) => a.localeCompare(b, 'es'))),
 ])
+const botCategories = computed(() => categories.value.filter((category) => category !== 'Todas'))
 
 const filteredBots = computed(() =>
   filterBots(bots.value, searchQuery.value, selectedCategory.value),
 )
+
+function openBotForm(bot: BotRecord | null = null): void {
+  editingBot.value = bot
+  isBotModalOpen.value = true
+}
+
+function onBotSaved(savedBot: BotRecord): void {
+  const existingIndex = bots.value.findIndex((bot) => bot.id === savedBot.id)
+  if (existingIndex === -1) {
+    bots.value.push(savedBot)
+  } else {
+    bots.value[existingIndex] = savedBot
+  }
+  bots.value.sort((a, b) => a.name.localeCompare(b.name, 'es'))
+}
 
 async function loadBots(userId: string): Promise<void> {
   const currentRequest = ++requestId
@@ -61,6 +80,8 @@ function onAuthStateChange(nextSession: Session | null): void {
   if (!nextSession) {
     requestId += 1
     bots.value = []
+    isBotModalOpen.value = false
+    editingBot.value = null
     isLoading.value = false
     errorMessage.value = ''
     return
@@ -215,6 +236,15 @@ async function signOut(): Promise<void> {
             <div class="eyebrow"><span class="eyebrow-dot"></span> TU COLECCIÓN PERSONAL</div>
             <h1>Mi bolso<span class="heading-period">.</span></h1>
             <p class="page-description">Todos tus bots favoritos, listos para cualquier servidor.</p>
+            <button
+              v-if="session"
+              class="create-bot-button"
+              type="button"
+              @click="openBotForm()"
+            >
+              <span aria-hidden="true">+</span>
+              Agregar bot
+            </button>
           </div>
           <div class="bot-total" aria-live="polite">
             <span class="bot-total-number">{{ bots.length.toString().padStart(2, '0') }}</span>
@@ -285,7 +315,17 @@ async function signOut(): Promise<void> {
           <article v-for="(bot, index) in filteredBots" :key="bot.id" class="bot-card">
             <div class="card-topline">
               <span class="card-index">{{ String(index + 1).padStart(2, '0') }}</span>
-              <span class="card-category">{{ bot.category || 'Sin categoría' }}</span>
+              <div class="card-actions">
+                <span class="card-category">{{ bot.category || 'Sin categoría' }}</span>
+                <button
+                  class="card-edit-button"
+                  type="button"
+                  :aria-label="`Editar ${bot.name}`"
+                  @click="openBotForm(bot)"
+                >
+                  Editar
+                </button>
+              </div>
             </div>
             <div class="bot-identity">
               <img v-if="bot.avatar_url" class="bot-avatar" :src="bot.avatar_url" :alt="`Avatar de ${bot.name}`" />
@@ -318,4 +358,13 @@ async function signOut(): Promise<void> {
       </section>
     </main>
   </div>
+  <BotFormModal
+    v-if="session"
+    :open="isBotModalOpen"
+    :user-id="session.user.id"
+    :categories="botCategories"
+    :bot="editingBot"
+    @close="isBotModalOpen = false"
+    @saved="onBotSaved"
+  />
 </template>

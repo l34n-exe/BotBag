@@ -1,4 +1,4 @@
-export interface BotRecord {
+export type BotRecord = {
   id: string
   user_id: string
   client_id: string
