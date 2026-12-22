@@ -11,6 +11,14 @@ export type BotRecord = {
   created_at: string
 }
 
+export type PackRecord = {
+  id: string
+  user_id: string
+  name: string
+  description: string | null
+  created_at: string
+}
+
 export interface Database {
   public: {
     Tables: {
@@ -24,13 +32,7 @@ export interface Database {
         Relationships: []
       }
       packs: {
-        Row: {
-          id: string
-          user_id: string
-          name: string
-          description: string | null
-          created_at: string
-        }
+        Row: PackRecord
         Insert: {
           id?: string
           user_id: string
@@ -52,25 +54,36 @@ export interface Database {
           pack_id: string
           bot_id: string
           user_id: string
+          sort_order: number
           created_at: string
         }
         Insert: {
           pack_id: string
           bot_id: string
           user_id: string
+          sort_order: number
           created_at?: string
         }
         Update: {
           pack_id?: string
           bot_id?: string
           user_id?: string
+          sort_order?: number
           created_at?: string
         }
         Relationships: []
       }
     }
     Views: Record<string, never>
-    Functions: Record<string, never>
+    Functions: {
+      create_pack_with_bots: {
+        Args: {
+          p_name: string
+          p_bot_ids: string[]
+        }
+        Returns: string
+      }
+    }
     Enums: Record<string, never>
     CompositeTypes: Record<string, never>
   }

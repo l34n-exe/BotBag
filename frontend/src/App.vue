@@ -2,11 +2,13 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import type { Session, Subscription } from '@supabase/supabase-js'
 import BotFormModal from './components/BotFormModal.vue'
+import PackFormModal from './components/PackFormModal.vue'
 import { filterBots } from './features/bots/filterBots'
 import { getSupabaseClient } from './lib/supabase'
 import { fetchDiscordGuilds, type DiscordGuild } from './services/discordGuildService'
 import { generateDiscordInviteUrl } from './services/discordInviteService'
-import type { BotRecord } from './types/database'
+import { fetchPackDetail, fetchPacks, type PackDetail } from './services/packService'
+import type { BotRecord, PackRecord } from './types/database'
 
 const session = ref<Session | null>(null)
 const bots = ref<BotRecord[]>([])
@@ -16,6 +18,15 @@ const isLoading = ref(true)
 const errorMessage = ref('')
 const isBotModalOpen = ref(false)
 const editingBot = ref<BotRecord | null>(null)
+const isPackModalOpen = ref(false)
+const activeView = ref<'inventory' | 'packs'>('inventory')
+const packs = ref<PackRecord[]>([])
+const activePackId = ref('')
+const activePack = ref<PackDetail | null>(null)
+const isPacksLoading = ref(false)
+const isPackDetailLoading = ref(false)
+const packsError = ref('')
+const packDetailError = ref('')
 const guilds = ref<DiscordGuild[]>([])
 const selectedGuildId = ref('')
 const isGuildsLoading = ref(false)
@@ -25,6 +36,8 @@ const inviteError = ref('')
 let authSubscription: Subscription | undefined
 let requestId = 0
 let guildRequestId = 0
+let packsRequestId = 0
+let packDetailRequestId = 0
 let authInitialized = false
 
 const categories = computed(() => [
@@ -32,6 +45,14 @@ const categories = computed(() => [
   ...new Set(bots.value.map((bot) => bot.category || 'Sin categoría').sort((a, b) => a.localeCompare(b, 'es'))),
 ])
 const botCategories = computed(() => categories.value.filter((category) => category !== 'Todas'))
+const selectedGuildName = computed(() =>
+  guilds.value.find((guild) => guild.id === selectedGuildId.value)?.name ?? '',
+)
+const activePackName = computed(() =>
+  activePack.value?.pack.name ??
+  packs.value.find((pack) => pack.id === activePackId.value)?.name ??
+  'Pack',
+)
 
 const filteredBots = computed(() =>
   filterBots(bots.value, searchQuery.value, selectedCategory.value),
@@ -106,6 +127,59 @@ function inviteBot(bot: BotRecord): void {
   }
 }
 
+async function loadPacks(): Promise<void> {
+  const currentRequest = ++packsRequestId
+  packsError.value = ''
+  isPacksLoading.value = true
+  try {
+    const data = await fetchPacks()
+    if (currentRequest === packsRequestId) packs.value = data
+  } catch (error) {
+    if (currentRequest === packsRequestId) {
+      packsError.value = error instanceof Error
+        ? `No se pudieron cargar los packs: ${error.message}`
+        : 'No se pudieron cargar los packs.'
+    }
+  } finally {
+    if (currentRequest === packsRequestId) isPacksLoading.value = false
+  }
+}
+
+async function openPack(packId: string): Promise<void> {
+  const currentRequest = ++packDetailRequestId
+  activeView.value = 'packs'
+  activePackId.value = packId
+  activePack.value = null
+  packDetailError.value = ''
+  isPackDetailLoading.value = true
+  try {
+    const detail = await fetchPackDetail(packId)
+    if (currentRequest === packDetailRequestId) activePack.value = detail
+  } catch (error) {
+    if (currentRequest === packDetailRequestId) {
+      packDetailError.value = error instanceof Error
+        ? `No se pudo abrir el pack: ${error.message}`
+        : 'No se pudo abrir el pack.'
+    }
+  } finally {
+    if (currentRequest === packDetailRequestId) isPackDetailLoading.value = false
+  }
+}
+
+async function handlePackCreated(packId: string): Promise<void> {
+  isPackModalOpen.value = false
+  await loadPacks()
+  await openPack(packId)
+}
+
+function showPackList(): void {
+  packDetailRequestId += 1
+  activePackId.value = ''
+  activePack.value = null
+  packDetailError.value = ''
+  activeView.value = 'packs'
+}
+
 async function loadBots(userId: string): Promise<void> {
   const currentRequest = ++requestId
   isLoading.value = true
@@ -144,6 +218,15 @@ function onAuthStateChange(nextSession: Session | null): void {
     requestId += 1
     guildRequestId += 1
     bots.value = []
+    packsRequestId += 1
+    packDetailRequestId += 1
+    packs.value = []
+    activePackId.value = ''
+    activePack.value = null
+    activeView.value = 'inventory'
+    isPackModalOpen.value = false
+    packsError.value = ''
+    packDetailError.value = ''
     guilds.value = []
     selectedGuildId.value = ''
     guildsError.value = ''
@@ -158,6 +241,11 @@ function onAuthStateChange(nextSession: Session | null): void {
   if (nextSession.user.id !== previousUserId) {
     bots.value = []
     void loadBots(nextSession.user.id)
+    packs.value = []
+    activePackId.value = ''
+    activePack.value = null
+    activeView.value = 'inventory'
+    void loadPacks()
     void loadGuilds(nextSession)
   } else if (nextSession.provider_token !== previousSession?.provider_token && nextSession.provider_token) {
     void loadGuilds(nextSession)
@@ -178,6 +266,7 @@ onMounted(async () => {
 
     if (data.session) {
       await loadBots(data.session.user.id)
+      await loadPacks()
       await loadGuilds(data.session)
     } else {
       isLoading.value = false
@@ -239,7 +328,13 @@ async function signOut(): Promise<void> {
 
       <div class="sidebar-label">ESPACIO PERSONAL</div>
       <nav class="side-nav" aria-label="Navegación principal">
-        <a class="nav-link nav-link-active" href="#inventario" aria-current="page">
+        <button
+          class="nav-link"
+          :class="{ 'nav-link-active': activeView === 'inventory' }"
+          type="button"
+          :aria-current="activeView === 'inventory' ? 'page' : undefined"
+          @click="activeView = 'inventory'; activePack = null"
+        >
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <rect x="4" y="4" width="6" height="6" rx="1.5" />
             <rect x="14" y="4" width="6" height="6" rx="1.5" />
@@ -248,11 +343,25 @@ async function signOut(): Promise<void> {
           </svg>
           Mi inventario
           <span class="nav-count">{{ bots.length }}</span>
-        </a>
+        </button>
+        <button
+          class="nav-link"
+          :class="{ 'nav-link-active': activeView === 'packs' }"
+          type="button"
+          :aria-current="activeView === 'packs' ? 'page' : undefined"
+          @click="showPackList"
+        >
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M4 7.5h6l2 2h8v9H4v-11Z" />
+            <path d="M4 7.5V6a1 1 0 0 1 1-1h5l2 2" />
+          </svg>
+          Mis packs
+          <span class="nav-count">{{ packs.length }}</span>
+        </button>
       </nav>
 
-      <div class="sidebar-label category-heading">CATEGORÍAS</div>
-      <nav class="category-nav" aria-label="Filtrar por categoría">
+      <div v-if="activeView === 'inventory'" class="sidebar-label category-heading">CATEGORÍAS</div>
+      <nav v-if="activeView === 'inventory'" class="category-nav" aria-label="Filtrar por categoría">
         <button
           v-for="category in categories"
           :key="category"
@@ -282,7 +391,10 @@ async function signOut(): Promise<void> {
 
     <main id="inventario" class="main-content">
       <header class="topbar">
-        <div class="breadcrumb"><span>Mi espacio</span><span class="breadcrumb-separator">/</span>Inventario</div>
+        <div class="breadcrumb">
+          <span>Mi espacio</span><span class="breadcrumb-separator">/</span>
+          {{ activeView === 'inventory' ? 'Inventario' : activePackId ? activePackName : 'Packs' }}
+        </div>
         <div v-if="session" class="account-area">
           <span class="account-name">{{ session.user.user_metadata.full_name || session.user.user_metadata.name || 'Mi cuenta' }}</span>
           <label class="guild-selector">
@@ -317,7 +429,7 @@ async function signOut(): Promise<void> {
         </button>
       </header>
 
-      <section class="inventory">
+      <section v-if="activeView === 'inventory'" class="inventory">
         <div class="page-heading">
           <div>
             <div class="eyebrow"><span class="eyebrow-dot"></span> TU COLECCIÓN PERSONAL</div>
@@ -458,6 +570,114 @@ async function signOut(): Promise<void> {
           <span>BOTBAG <span class="footer-period">●</span> HECHO PARA TU SERVIDOR</span>
         </footer>
       </section>
+
+      <section v-else class="inventory packs-view">
+        <template v-if="activePackId">
+          <div class="packs-detail-heading">
+            <button class="text-button pack-back-button" type="button" @click="showPackList">
+              ← Volver a packs
+            </button>
+            <div class="page-heading">
+              <div>
+                <div class="eyebrow"><span class="eyebrow-dot"></span> DESPLIEGUE SECUENCIAL</div>
+                <h1>{{ activePackName }}<span class="heading-period">.</span></h1>
+                <p class="page-description">
+                  {{ activePack?.bots.length ?? 0 }} bots ·
+                  {{ selectedGuildName ? `Destino: ${selectedGuildName}` : 'Selecciona un servidor en la cabecera' }}
+                </p>
+              </div>
+              <div class="bot-total">
+                <span class="bot-total-number">{{ (activePack?.bots.length ?? 0).toString().padStart(2, '0') }}</span>
+                <span class="bot-total-label">BOTS<br />EN EL PACK</span>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="isPackDetailLoading" class="status-panel" role="status">
+            <span class="loading-spinner" aria-hidden="true"></span>
+            <p>Cargando el pack...</p>
+          </div>
+          <div v-else-if="packDetailError" class="notice notice-error" role="alert">
+            {{ packDetailError }}
+            <button v-if="packs.length" class="text-button" type="button" @click="openPack(activePackId)">
+              Reintentar
+            </button>
+          </div>
+          <ol v-else-if="activePack" class="pack-detail-list" aria-label="Bots del pack en orden de invitación">
+            <li v-for="(bot, index) in activePack.bots" :key="bot.id" class="pack-detail-item">
+              <span class="pack-step-number">{{ String(index + 1).padStart(2, '0') }}</span>
+              <img v-if="bot.avatar_url" class="pack-detail-avatar" :src="bot.avatar_url" :alt="`Avatar de ${bot.name}`" />
+              <span v-else class="pack-detail-avatar pack-bot-avatar-fallback" aria-hidden="true">
+                {{ bot.name.slice(0, 1).toUpperCase() }}
+              </span>
+              <div class="pack-detail-copy">
+                <h2>{{ bot.name }}</h2>
+                <span class="bot-id">ID · {{ bot.client_id }}</span>
+                <p>{{ bot.description || 'Sin descripción disponible.' }}</p>
+              </div>
+              <button
+                class="primary-button pack-invite-button"
+                type="button"
+                :disabled="!selectedGuildId"
+                :aria-label="`Invitar ${bot.name} al servidor ${selectedGuildName || 'seleccionado'}`"
+                @click="inviteBot(bot)"
+              >
+                Invitar
+              </button>
+            </li>
+          </ol>
+        </template>
+
+        <template v-else>
+          <div class="page-heading">
+            <div>
+              <div class="eyebrow"><span class="eyebrow-dot"></span> ORGANIZA TU BOLSO</div>
+              <h1>Mis packs<span class="heading-period">.</span></h1>
+              <p class="page-description">Agrupa bots y despliega cada uno en orden en tu servidor.</p>
+            </div>
+            <button
+              class="create-bot-button"
+              type="button"
+              :disabled="bots.length < 2"
+              @click="isPackModalOpen = true"
+            >
+              <span aria-hidden="true">+</span>
+              Crear pack
+            </button>
+          </div>
+
+          <div v-if="packsError" class="notice notice-error" role="alert">
+            {{ packsError }}
+            <button class="text-button" type="button" @click="loadPacks">Reintentar</button>
+          </div>
+
+          <div v-if="isPacksLoading" class="status-panel" role="status">
+            <span class="loading-spinner" aria-hidden="true"></span>
+            <p>Cargando tus packs...</p>
+          </div>
+          <div v-else-if="packs.length === 0" class="status-panel">
+            <span class="status-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M4 7.5h6l2 2h8v9H4v-11Z" /><path d="M4 7.5V6a1 1 0 0 1 1-1h5l2 2" /></svg>
+            </span>
+            <h2>Aún no tienes packs</h2>
+            <p>{{ bots.length < 2 ? 'Guarda al menos dos bots para crear tu primer pack.' : 'Agrupa bots para invitarlos uno por uno al servidor elegido.' }}</p>
+          </div>
+          <section v-else class="packs-grid" aria-label="Packs guardados">
+            <article v-for="pack in packs" :key="pack.id" class="pack-card">
+              <div class="pack-card-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none"><path d="M4 7.5h6l2 2h8v9H4v-11Z" /><path d="M4 7.5V6a1 1 0 0 1 1-1h5l2 2" /></svg>
+              </div>
+              <div class="pack-card-copy">
+                <h2>{{ pack.name }}</h2>
+                <p>{{ new Date(pack.created_at).toLocaleDateString('es') }}</p>
+              </div>
+              <button class="secondary-button" type="button" @click="openPack(pack.id)">
+                Ver pack
+              </button>
+            </article>
+          </section>
+        </template>
+      </section>
     </main>
   </div>
   <BotFormModal
@@ -468,5 +688,12 @@ async function signOut(): Promise<void> {
     :bot="editingBot"
     @close="isBotModalOpen = false"
     @saved="onBotSaved"
+  />
+  <PackFormModal
+    v-if="session"
+    :open="isPackModalOpen"
+    :bots="bots"
+    @close="isPackModalOpen = false"
+    @created="handlePackCreated"
   />
 </template>
