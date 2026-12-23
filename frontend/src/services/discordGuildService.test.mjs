@@ -23,18 +23,17 @@ test('returns only servers with administrator or manage-guild permission bits', 
 
 test('requires a permission bitfield even when the user owns the server', () => {
   assert.throws(
-    () => parseDiscordGuilds([
-      { id: '12345678901234569', name: 'Owner', owner: true },
-    ]),
+    () => parseDiscordGuilds([{ id: '12345678901234569', name: 'Owner', owner: true }]),
     (error) => error instanceof DiscordGuildServiceError,
   )
 })
 
 test('rejects malformed guild permission data instead of silently omitting it', () => {
   assert.throws(
-    () => parseDiscordGuilds([
-      { id: '12345678901234567', name: 'Unknown', permissions: 'not-a-bitfield' },
-    ]),
+    () =>
+      parseDiscordGuilds([
+        { id: '12345678901234567', name: 'Unknown', permissions: 'not-a-bitfield' },
+      ]),
     (error) => error instanceof DiscordGuildServiceError,
   )
 })
@@ -54,7 +53,7 @@ test('requests the current user guild list with the provider token', async () =>
 test('reports expired provider tokens explicitly', async () => {
   await assert.rejects(
     fetchDiscordGuilds('expired-token', async () => new Response(null, { status: 401 })),
-    (error) => error instanceof DiscordGuildServiceError &&
-      error.message.includes('Vuelve a conectar'),
+    (error) =>
+      error instanceof DiscordGuildServiceError && error.message.includes('Vuelve a conectar'),
   )
 })

@@ -41,9 +41,7 @@ async function submit(): Promise<void> {
     emit('created', packId)
     emit('close')
   } catch (error) {
-    errorMessage.value = error instanceof Error
-      ? error.message
-      : 'No se pudo crear el pack.'
+    errorMessage.value = error instanceof Error ? error.message : 'No se pudo crear el pack.'
   } finally {
     isSaving.value = false
   }
@@ -131,7 +129,11 @@ function close(): void {
             <button class="secondary-button" type="button" :disabled="isSaving" @click="close">
               Cancelar
             </button>
-            <button class="primary-button modal-save-button" type="submit" :disabled="!canCreate || isSaving">
+            <button
+              class="primary-button modal-save-button"
+              type="submit"
+              :disabled="!canCreate || isSaving"
+            >
               {{ isSaving ? 'Creando…' : 'Crear pack' }}
             </button>
           </footer>

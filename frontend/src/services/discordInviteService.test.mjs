@@ -14,14 +14,18 @@ test('generates the exact Discord OAuth2 invite URL', () => {
 })
 
 test('rejects invalid IDs and permission bitfields', () => {
-  assert.throws(() => generateDiscordInviteUrl({
-    clientId: 'not-an-id',
-    permissions: '0',
-    guildId: '98765432109876543',
-  }))
-  assert.throws(() => generateDiscordInviteUrl({
-    clientId: '12345678901234567',
-    permissions: '1.5',
-    guildId: '98765432109876543',
-  }))
+  assert.throws(() =>
+    generateDiscordInviteUrl({
+      clientId: 'not-an-id',
+      permissions: '0',
+      guildId: '98765432109876543',
+    }),
+  )
+  assert.throws(() =>
+    generateDiscordInviteUrl({
+      clientId: '12345678901234567',
+      permissions: '1.5',
+      guildId: '98765432109876543',
+    }),
+  )
 })

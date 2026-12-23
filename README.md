@@ -1,41 +1,127 @@
 # BotBag
-BotBag resuelve la necesidad para administradores individuales de Discord al ofrecer un "bolso" donde los bots favoritos se centralizan, se clasifican por categorías o kits temáticos, se documentan con notas personales de configuración y se despliegan en cualquier servidor administrable mediante enlaces OAuth2 generados en un solo clic. 
 
-## Stack tecnológico
+BotBag es un inventario privado para que administradores de Discord guarden sus bots favoritos, los organicen por categorías y packs, documenten notas de configuración y los inviten a servidores administrables.
 
-| Categoría | Tecnología | Uso |
-| --- | --- | --- |
-| Lenguaje y tipado | TypeScript | Mantiene contratos estrictos entre las respuestas de Discord, los modelos de Supabase y la interfaz. |
-| Frontend | Vue 3 con Composition API y `<script setup>` | Construye el inventario reactivo, el buscador y los modales de gestión. |
-| Build y desarrollo | Vite | Proporciona un servidor de desarrollo rápido y empaquetado optimizado. |
-| Estilos | Tailwind CSS | Permite crear tarjetas responsivas y estados interactivos para la interfaz del inventario. |
-| Persistencia | Supabase (PostgreSQL) | Almacena el catálogo personal de bots, packs y notas de configuración. |
-| Seguridad de datos | Row Level Security (RLS) | Restringe a nivel de base de datos el acceso de cada usuario a sus propios registros. |
-| Autenticación | Supabase Auth con Discord OAuth2 | Gestiona el inicio de sesión y solicita los scopes `identify` y `guilds`. |
-| Integración con Discord | Discord Developer Portal y REST API | Proporciona credenciales OAuth2, servidores administrables mediante `GET /users/@me/guilds` y metadatos de bots mediante `GET /applications/{id}/rpc`. |
-| Entorno de desarrollo | Visual Studio Code y GitHub Copilot | Herramientas de codificación y asistencia para el desarrollo del proyecto. |
+## Stack y diseño
 
-## Guardar y editar bots
+- **Vue 3, TypeScript y Vite:** interfaz reactiva y empaquetado del frontend.
+- **CSS:** componentes visuales y diseño adaptable a escritorio y móvil.
+- **Supabase Auth y PostgreSQL:** autenticación con Discord y persistencia.
+- **Row Level Security (RLS):** limita el acceso a los registros de cada usuario.
+- **Discord API:** consulta metadatos de bots y servidores autorizados para administrar.
 
-Con la sesión de Discord iniciada, selecciona **Agregar bot**, ingresa el ID de aplicación o un enlace OAuth2 de Discord y solicita la previsualización. Revisa los metadatos, elige una categoría, añade etiquetas separadas por comas y notas personales antes de guardar. Para modificar un registro existente, usa **Editar** en su tarjeta.
+Las operaciones de dominio están separadas en `src/features`, `src/services` y `src/composables`. Los filtros y validaciones se mantienen como funciones comprobables; las operaciones de packs usan una función RPC de PostgreSQL para guardar el pack y sus bots en una sola transacción, conservando el orden elegido.
 
-La base de datos impone unicidad por usuario e ID de aplicación. Si PostgreSQL devuelve el error `23505`, la interfaz muestra **Bot ya registrado** y conserva el formulario para corregirlo.
+## Requisitos
 
-La búsqueda del inventario encuentra coincidencias en nombre, descripción, categoría, notas y etiquetas. Los filtros de categoría y pack se pueden combinar con la búsqueda y entre sí.
+- Node.js `>=22.18.0` (la versión configurada para CI es Node 22).
+- npm 10 o compatible.
+- Un proyecto Supabase y una aplicación OAuth2 de Discord para ejecutar la autenticación y las operaciones remotas.
 
-Al iniciar sesión con Discord (scope `guilds`), el selector de la cabecera carga los servidores donde tienes permisos de administración. Selecciona uno y pulsa **Invitar** en la tarjeta del bot: BotBag abre Discord en una pestaña nueva con los permisos guardados y el servidor de destino bloqueado.
-
-## Packs y despliegue secuencial
-
-Abre **Mis packs**, crea un pack con nombre y selecciona al menos dos bots. La creación del pack y sus relaciones se ejecuta en una transacción con RLS; se conserva el orden de selección. En el detalle, cada bot tiene su propio botón **Invitar**, que usa el servidor seleccionado en la cabecera.
-
-## Aplicar cambios de esquema de Supabase
-
-Con el proyecto vinculado en la CLI, aplica las migraciones pendientes desde `frontend/`:
+## Instalación desde un clon limpio
 
 ```sh
-npx supabase db push --remote
-npx supabase migration list --remote
+git clone https://github.com/l34n-exe/BotBag.git
+cd BotBag/frontend
+npm ci
+cp .env.example .env.local
 ```
 
-La primera instrucción aplica solo las migraciones pendientes; la segunda permite confirmar que los archivos locales coinciden con el historial remoto. La migración [20261223001611_add_bot_tags.sql](./frontend/supabase/migrations/20261223001611_add_bot_tags.sql) agrega las etiquetas persistentes a `bots`.
+Edita `frontend/.env.local` y asigna las credenciales de tu propio proyecto:
+
+| Variable                        | Descripción                                                                              |
+| ------------------------------- | ---------------------------------------------------------------------------------------- |
+| `VITE_SUPABASE_URL`             | URL del proyecto Supabase.                                                               |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Clave publicable (anon) de Supabase. Nunca uses una clave `service_role` en el frontend. |
+
+`.env.local` está excluido de Git. `.env.example` contiene solo valores de muestra; no permite conectarse a un proyecto real.
+
+### Configuración inicial de Supabase y Discord
+
+1. En Supabase, habilita Discord como proveedor de autenticación y configura el Client ID y Client Secret de tu aplicación.
+2. En Discord Developer Portal, registra como OAuth2 Redirect URL la callback que indica Supabase: `https://<project-ref>.supabase.co/auth/v1/callback`.
+3. En Supabase Auth, configura `http://localhost:5173` como Site URL y agrégala a las URLs de redirección permitidas para desarrollo.
+4. Desde `frontend/`, inicia sesión y vincula la CLI con tu proyecto:
+
+   ```sh
+   npx supabase login
+   npx supabase link --project-ref <project-ref>
+   npx supabase db push --remote
+   npx supabase migration list --remote
+   ```
+
+   `db push` aplica las migraciones locales pendientes. `migration list` permite comprobar el estado del historial remoto. La CLI requiere acceso al proyecto; no es necesaria para ejecutar las pruebas unitarias.
+
+5. Inicia la aplicación desde `frontend/`:
+
+   ```sh
+   npm run dev
+   ```
+
+   Abre la URL que informa Vite (por defecto `http://localhost:5173`).
+
+## Uso y comandos
+
+Ejecuta estos comandos desde `frontend/`:
+
+| Comando                | Propósito                                                   |
+| ---------------------- | ----------------------------------------------------------- |
+| `npm run dev`          | Servidor de desarrollo.                                     |
+| `npm test`             | Suite automatizada con el test runner integrado de Node.js. |
+| `npm run lint`         | ESLint para TypeScript, JavaScript y componentes Vue.       |
+| `npm run format:check` | Verifica formato con Prettier sin modificar archivos.       |
+| `npm run build`        | Comprueba tipos y genera el bundle de producción.           |
+| `npm run preview`      | Sirve localmente el bundle ya generado.                     |
+
+### Funcionalidades y validación
+
+| Flujo                     | Comportamiento                                                                                            | Validación automatizada                                                                                |
+| ------------------------- | --------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| Inventario                | Previsualiza bots por ID/enlace OAuth2, guarda metadatos, categoría, etiquetas y notas; evita duplicados. | Parseo de entradas, respuesta de metadatos y traducción de errores de guardado.                        |
+| Búsqueda                  | Filtra por nombre, descripción, categoría, notas y etiquetas; combina categoría y pertenencia a packs.    | Casos de búsqueda, filtros combinados, limpieza y deduplicación de etiquetas.                          |
+| Servidores e invitaciones | Filtra servidores con permisos de administración y genera enlaces OAuth2 con destino y permisos.          | Permisos válidos/insuficientes, datos malformados, token vencido y parámetros de invitación inválidos. |
+| Packs                     | Exige nombre y al menos dos bots únicos; persiste la selección en orden y muestra invitación individual.  | Nombre vacío, cantidad mínima, IDs repetidos y conservación del orden.                                 |
+
+Las pruebas usan respuestas HTTP controladas y cubren casos exitosos y límites sin depender de credenciales externas. La autenticación real, las políticas RLS desplegadas y las llamadas a un proyecto Supabase/Discord deben verificarse además con la configuración del proyecto.
+
+## Decisiones de Diseño Asistidas
+
+La IA (GitHub Copilot) se usó como herramienta de apoyo para iterar el estilo visual a partir de referencias, retirar restos de plantilla y consolidar documentación y controles de calidad. La arquitectura funcional del repositorio mantiene los límites observables en el código: lógica de dominio en funciones y servicios, acceso a datos detrás de Supabase y aislamiento por RLS; la creación de packs se delega a una RPC transaccional.
+
+Las sugerencias se contrastaron con el código existente y se conservaron tras ejecutar lint, formato, pruebas y compilación. El rediseño visual también se comprobó en una vista local de escritorio y móvil. La IA no sustituye la configuración de credenciales, la revisión de permisos en el proyecto desplegado ni la decisión final de quien mantiene el repositorio.
+
+El historial previo se conserva intacto. Los cambios de cierre se registran en un commit separado y explícito, sin atribuir retroactivamente como manual o generado por IA commits antiguos cuya autoría no se puede inferir solo por su contenido.
+
+## Evidencia de calidad
+
+Ejecutado desde `frontend/` con Node.js 22.24.0 y npm 10.9.9:
+
+```text
+$ npm run lint
+> frontend@0.0.0 lint
+> eslint .
+```
+
+ESLint terminó con código 0 y sin diagnósticos.
+
+```text
+$ npm run format:check
+> frontend@0.0.0 format:check
+> prettier --check "src/**/*.{css,mjs,ts,vue}" "*.{html,js,json,ts}" "package-lock.json" ".vscode/*.json" "supabase/config.jsonc" "../README.md"
+Checking formatting...
+All matched files use Prettier code style!
+```
+
+```text
+$ npm test
+1..22
+# tests 22
+# suites 0
+# pass 22
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+```
+
+La compilación de producción también se verificó con `npm run build`. El workflow `.github/workflows/quality.yml` repite instalación limpia, lint, formato, tests y build en GitHub Actions para cada push y pull request.

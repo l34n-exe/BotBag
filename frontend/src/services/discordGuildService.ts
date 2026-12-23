@@ -45,8 +45,7 @@ export function parseDiscordGuilds(payload: unknown): DiscordGuild[] {
     }
 
     const bitfield = BigInt(permissions)
-    const canManage =
-      (bitfield & (ADMINISTRATOR_PERMISSION | MANAGE_GUILD_PERMISSION)) !== 0n
+    const canManage = (bitfield & (ADMINISTRATOR_PERMISSION | MANAGE_GUILD_PERMISSION)) !== 0n
 
     if (canManage) manageableGuilds.push({ id: guild.id, name: guild.name })
   }

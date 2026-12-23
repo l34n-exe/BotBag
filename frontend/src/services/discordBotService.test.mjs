@@ -34,10 +34,7 @@ test('rejects malformed IDs and non-Discord invite URLs', () => {
 
 test('returns only the expected bot metadata', async () => {
   const fetchMock = async (url, options) => {
-    assert.equal(
-      url,
-      'https://discord.com/api/v10/applications/12345678901234567/rpc',
-    )
+    assert.equal(url, 'https://discord.com/api/v10/applications/12345678901234567/rpc')
     assert.equal(options.method, 'GET')
     return Response.json({
       id: '12345678901234567',
@@ -48,22 +45,18 @@ test('returns only the expected bot metadata', async () => {
     })
   }
 
-  assert.deepEqual(
-    await fetchDiscordBotMetadata('12345678901234567', fetchMock),
-    {
-      id: '12345678901234567',
-      name: 'Example Bot',
-      icon: 'icon-hash',
-      description: 'A test bot',
-    },
-  )
+  assert.deepEqual(await fetchDiscordBotMetadata('12345678901234567', fetchMock), {
+    id: '12345678901234567',
+    name: 'Example Bot',
+    icon: 'icon-hash',
+    description: 'A test bot',
+  })
 })
 
 test('reports a missing Discord application as a controlled not-found error', async () => {
   await assert.rejects(
     fetchDiscordBotMetadata('12345678901234567', async () => new Response(null, { status: 404 })),
-    (error) => error instanceof DiscordBotServiceError &&
-      error.code === 'not_found' &&
-      error.status === 404,
+    (error) =>
+      error instanceof DiscordBotServiceError && error.code === 'not_found' && error.status === 404,
   )
 })

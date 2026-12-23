@@ -3,7 +3,14 @@ import type { BotRecord } from '../types/database'
 
 export type BotDraft = Pick<
   BotRecord,
-  'client_id' | 'permissions' | 'name' | 'description' | 'avatar_url' | 'notes' | 'category' | 'tags'
+  | 'client_id'
+  | 'permissions'
+  | 'name'
+  | 'description'
+  | 'avatar_url'
+  | 'notes'
+  | 'category'
+  | 'tags'
 >
 
 export async function saveBotRecord(

@@ -50,19 +50,24 @@ let authInitialized = false
 
 const categories = computed(() => [
   'Todas',
-  ...new Set(bots.value.map((bot) => bot.category || 'Sin categoría').sort((a, b) => a.localeCompare(b, 'es'))),
+  ...new Set(
+    bots.value
+      .map((bot) => bot.category || 'Sin categoría')
+      .sort((a, b) => a.localeCompare(b, 'es')),
+  ),
 ])
 const botCategories = computed(() => categories.value.filter((category) => category !== 'Todas'))
 const selectedPackBotIds = computed(() =>
-  selectedPackId.value ? packBotIdsByPack.value[selectedPackId.value] ?? [] : undefined,
+  selectedPackId.value ? (packBotIdsByPack.value[selectedPackId.value] ?? []) : undefined,
 )
-const selectedGuildName = computed(() =>
-  guilds.value.find((guild) => guild.id === selectedGuildId.value)?.name ?? '',
+const selectedGuildName = computed(
+  () => guilds.value.find((guild) => guild.id === selectedGuildId.value)?.name ?? '',
 )
-const activePackName = computed(() =>
-  activePack.value?.pack.name ??
-  packs.value.find((pack) => pack.id === activePackId.value)?.name ??
-  'Pack',
+const activePackName = computed(
+  () =>
+    activePack.value?.pack.name ??
+    packs.value.find((pack) => pack.id === activePackId.value)?.name ??
+    'Pack',
 )
 
 const filteredBots = computed(() =>
@@ -93,14 +98,16 @@ async function loadGuilds(currentSession: Session): Promise<void> {
     guilds.value = []
     selectedGuildId.value = ''
     isGuildsLoading.value = false
-    guildsError.value = 'No hay autorización de Discord para leer tus servidores. Vuelve a conectar tu cuenta.'
+    guildsError.value =
+      'No hay autorización de Discord para leer tus servidores. Vuelve a conectar tu cuenta.'
     return
   }
 
   isGuildsLoading.value = true
   try {
     const availableGuilds = await fetchDiscordGuilds(providerToken)
-    if (currentRequest !== guildRequestId || session.value?.user.id !== currentSession.user.id) return
+    if (currentRequest !== guildRequestId || session.value?.user.id !== currentSession.user.id)
+      return
 
     guilds.value = availableGuilds
     if (!availableGuilds.some((guild) => guild.id === selectedGuildId.value)) {
@@ -110,9 +117,8 @@ async function loadGuilds(currentSession: Session): Promise<void> {
     if (currentRequest === guildRequestId) {
       guilds.value = []
       selectedGuildId.value = ''
-      guildsError.value = error instanceof Error
-        ? error.message
-        : 'No se pudieron cargar tus servidores de Discord.'
+      guildsError.value =
+        error instanceof Error ? error.message : 'No se pudieron cargar tus servidores de Discord.'
     }
   } finally {
     if (currentRequest === guildRequestId) isGuildsLoading.value = false
@@ -132,9 +138,8 @@ function inviteBot(bot: BotRecord): void {
     })
     window.open(inviteUrl, '_blank', 'noopener,noreferrer')
   } catch (error) {
-    inviteError.value = error instanceof Error
-      ? error.message
-      : 'No se pudo generar el enlace de invitación.'
+    inviteError.value =
+      error instanceof Error ? error.message : 'No se pudo generar el enlace de invitación.'
   }
 }
 
@@ -143,10 +148,7 @@ async function loadPacks(): Promise<void> {
   packsError.value = ''
   isPacksLoading.value = true
   try {
-    const [data, botIdsByPack] = await Promise.all([
-      fetchPacks(),
-      fetchPackBotIdsByPack(),
-    ])
+    const [data, botIdsByPack] = await Promise.all([fetchPacks(), fetchPackBotIdsByPack()])
     if (currentRequest === packsRequestId) {
       packs.value = data
       packBotIdsByPack.value = botIdsByPack
@@ -156,9 +158,10 @@ async function loadPacks(): Promise<void> {
     }
   } catch (error) {
     if (currentRequest === packsRequestId) {
-      packsError.value = error instanceof Error
-        ? `No se pudieron cargar los packs: ${error.message}`
-        : 'No se pudieron cargar los packs.'
+      packsError.value =
+        error instanceof Error
+          ? `No se pudieron cargar los packs: ${error.message}`
+          : 'No se pudieron cargar los packs.'
     }
   } finally {
     if (currentRequest === packsRequestId) isPacksLoading.value = false
@@ -177,9 +180,10 @@ async function openPack(packId: string): Promise<void> {
     if (currentRequest === packDetailRequestId) activePack.value = detail
   } catch (error) {
     if (currentRequest === packDetailRequestId) {
-      packDetailError.value = error instanceof Error
-        ? `No se pudo abrir el pack: ${error.message}`
-        : 'No se pudo abrir el pack.'
+      packDetailError.value =
+        error instanceof Error
+          ? `No se pudo abrir el pack: ${error.message}`
+          : 'No se pudo abrir el pack.'
     }
   } finally {
     if (currentRequest === packDetailRequestId) isPackDetailLoading.value = false
@@ -200,6 +204,17 @@ function showPackList(): void {
   activeView.value = 'packs'
 }
 
+function showInventory(): void {
+  activeView.value = 'inventory'
+  activePack.value = null
+}
+
+function clearFilters(): void {
+  searchQuery.value = ''
+  selectedCategory.value = 'Todas'
+  selectedPackId.value = ''
+}
+
 async function loadBots(userId: string): Promise<void> {
   const currentRequest = ++requestId
   isLoading.value = true
@@ -207,10 +222,7 @@ async function loadBots(userId: string): Promise<void> {
 
   try {
     const client = getSupabaseClient()
-    const { data, error } = await client
-      .from('bots')
-      .select('*')
-      .order('name', { ascending: true })
+    const { data, error } = await client.from('bots').select('*').order('name', { ascending: true })
 
     if (error) throw error
     if (currentRequest === requestId && session.value?.user.id === userId) {
@@ -218,9 +230,10 @@ async function loadBots(userId: string): Promise<void> {
     }
   } catch (error) {
     if (currentRequest === requestId) {
-      errorMessage.value = error instanceof Error
-        ? `No se pudo cargar el bolso: ${error.message}`
-        : 'No se pudo cargar el bolso. Inténtalo de nuevo.'
+      errorMessage.value =
+        error instanceof Error
+          ? `No se pudo cargar el bolso: ${error.message}`
+          : 'No se pudo cargar el bolso. Inténtalo de nuevo.'
     }
   } finally {
     if (currentRequest === requestId) isLoading.value = false
@@ -271,7 +284,10 @@ function onAuthStateChange(nextSession: Session | null): void {
     activeView.value = 'inventory'
     void loadPacks()
     void loadGuilds(nextSession)
-  } else if (nextSession.provider_token !== previousSession?.provider_token && nextSession.provider_token) {
+  } else if (
+    nextSession.provider_token !== previousSession?.provider_token &&
+    nextSession.provider_token
+  ) {
     void loadGuilds(nextSession)
   }
 }
@@ -297,9 +313,10 @@ onMounted(async () => {
     }
   } catch (error) {
     isLoading.value = false
-    errorMessage.value = error instanceof Error
-      ? error.message
-      : 'No se pudo iniciar la aplicación. Revisa la configuración de Supabase.'
+    errorMessage.value =
+      error instanceof Error
+        ? error.message
+        : 'No se pudo iniciar la aplicación. Revisa la configuración de Supabase.'
   }
 })
 
@@ -317,9 +334,10 @@ async function signInWithDiscord(): Promise<void> {
     })
     if (error) throw error
   } catch (error) {
-    errorMessage.value = error instanceof Error
-      ? `No se pudo iniciar sesión: ${error.message}`
-      : 'No se pudo iniciar sesión con Discord.'
+    errorMessage.value =
+      error instanceof Error
+        ? `No se pudo iniciar sesión: ${error.message}`
+        : 'No se pudo iniciar sesión con Discord.'
   }
 }
 
@@ -329,9 +347,10 @@ async function signOut(): Promise<void> {
     const { error } = await getSupabaseClient().auth.signOut()
     if (error) throw error
   } catch (error) {
-    errorMessage.value = error instanceof Error
-      ? `No se pudo cerrar sesión: ${error.message}`
-      : 'No se pudo cerrar sesión.'
+    errorMessage.value =
+      error instanceof Error
+        ? `No se pudo cerrar sesión: ${error.message}`
+        : 'No se pudo cerrar sesión.'
   }
 }
 </script>
@@ -357,7 +376,7 @@ async function signOut(): Promise<void> {
           :class="{ 'nav-link-active': activeView === 'inventory' }"
           type="button"
           :aria-current="activeView === 'inventory' ? 'page' : undefined"
-          @click="activeView = 'inventory'; activePack = null"
+          @click="showInventory"
         >
           <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <rect x="4" y="4" width="6" height="6" rx="1.5" />
@@ -385,7 +404,11 @@ async function signOut(): Promise<void> {
       </nav>
 
       <div v-if="activeView === 'inventory'" class="sidebar-label category-heading">CATEGORÍAS</div>
-      <nav v-if="activeView === 'inventory'" class="category-nav" aria-label="Filtrar por categoría">
+      <nav
+        v-if="activeView === 'inventory'"
+        class="category-nav"
+        aria-label="Filtrar por categoría"
+      >
         <button
           v-for="category in categories"
           :key="category"
@@ -420,7 +443,9 @@ async function signOut(): Promise<void> {
           {{ activeView === 'inventory' ? 'Inventario' : activePackId ? activePackName : 'Packs' }}
         </div>
         <div v-if="session" class="account-area">
-          <span class="account-name">{{ session.user.user_metadata.full_name || session.user.user_metadata.name || 'Mi cuenta' }}</span>
+          <span class="account-name">{{
+            session.user.user_metadata.full_name || session.user.user_metadata.name || 'Mi cuenta'
+          }}</span>
           <label class="guild-selector">
             <span>INVITAR EN</span>
             <select
@@ -429,7 +454,13 @@ async function signOut(): Promise<void> {
               :disabled="isGuildsLoading || guilds.length === 0"
             >
               <option value="" disabled>
-                {{ isGuildsLoading ? 'Cargando servidores…' : guilds.length ? 'Selecciona servidor' : 'Sin servidores' }}
+                {{
+                  isGuildsLoading
+                    ? 'Cargando servidores…'
+                    : guilds.length
+                      ? 'Selecciona servidor'
+                      : 'Sin servidores'
+                }}
               </option>
               <option v-for="guild in guilds" :key="guild.id" :value="guild.id">
                 {{ guild.name }}
@@ -458,13 +489,10 @@ async function signOut(): Promise<void> {
           <div>
             <div class="eyebrow"><span class="eyebrow-dot"></span> TU COLECCIÓN PERSONAL</div>
             <h1>Mi bolso<span class="heading-period">.</span></h1>
-            <p class="page-description">Todos tus bots favoritos, listos para cualquier servidor.</p>
-            <button
-              v-if="session"
-              class="create-bot-button"
-              type="button"
-              @click="openBotForm()"
-            >
+            <p class="page-description">
+              Todos tus bots favoritos, listos para cualquier servidor.
+            </p>
+            <button v-if="session" class="create-bot-button" type="button" @click="openBotForm()">
               <span aria-hidden="true">+</span>
               Agregar bot
             </button>
@@ -510,7 +538,9 @@ async function signOut(): Promise<void> {
 
         <div v-if="errorMessage" class="notice notice-error" role="alert">
           <span>{{ errorMessage }}</span>
-          <button v-if="session" type="button" @click="loadBots(session.user.id)">Reintentar</button>
+          <button v-if="session" type="button" @click="loadBots(session.user.id)">
+            Reintentar
+          </button>
         </div>
         <div v-if="guildsError" class="notice notice-error" role="alert">
           {{ guildsError }}
@@ -521,11 +551,16 @@ async function signOut(): Promise<void> {
 
         <div v-if="!session && !isLoading && !errorMessage" class="status-panel sign-in-panel">
           <span class="status-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M12 3 19 6v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3Z" /><path d="M12 10v4m0 3h.01" /></svg>
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M12 3 19 6v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3Z" />
+              <path d="M12 10v4m0 3h.01" />
+            </svg>
           </span>
           <h2>Conecta tu cuenta para abrir el bolso</h2>
           <p>Inicia sesión con Discord para ver tu colección privada de bots.</p>
-          <button class="primary-button" type="button" @click="signInWithDiscord">Continuar con Discord</button>
+          <button class="primary-button" type="button" @click="signInWithDiscord">
+            Continuar con Discord
+          </button>
         </div>
 
         <div v-else-if="isLoading" class="status-panel" role="status" aria-live="polite">
@@ -535,22 +570,22 @@ async function signOut(): Promise<void> {
 
         <div v-else-if="session && bots.length === 0 && !errorMessage" class="status-panel">
           <span class="status-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" fill="none"><path d="M5 8.5h14l1 12H4l1-12Z" /><path d="M9 9V6a3 3 0 0 1 6 0v3" /></svg>
+            <svg viewBox="0 0 24 24" fill="none">
+              <path d="M5 8.5h14l1 12H4l1-12Z" />
+              <path d="M9 9V6a3 3 0 0 1 6 0v3" />
+            </svg>
           </span>
           <h2>Tu bolso está listo</h2>
           <p>Cuando guardes bots, aparecerán aquí para que los encuentres fácilmente.</p>
         </div>
 
-        <div v-else-if="session && filteredBots.length === 0 && !errorMessage" class="status-panel compact-status">
+        <div
+          v-else-if="session && filteredBots.length === 0 && !errorMessage"
+          class="status-panel compact-status"
+        >
           <h2>No encontramos bots</h2>
           <p>Prueba con otra búsqueda, categoría o pack.</p>
-          <button
-            class="text-button"
-            type="button"
-            @click="searchQuery = ''; selectedCategory = 'Todas'; selectedPackId = ''"
-          >
-            Limpiar filtros
-          </button>
+          <button class="text-button" type="button" @click="clearFilters">Limpiar filtros</button>
         </div>
 
         <section v-else-if="session && !errorMessage" class="bot-grid" aria-label="Bots guardados">
@@ -579,8 +614,15 @@ async function signOut(): Promise<void> {
               </div>
             </div>
             <div class="bot-identity">
-              <img v-if="bot.avatar_url" class="bot-avatar" :src="bot.avatar_url" :alt="`Avatar de ${bot.name}`" />
-              <span v-else class="bot-avatar bot-avatar-fallback" aria-hidden="true">{{ bot.name.slice(0, 1).toUpperCase() }}</span>
+              <img
+                v-if="bot.avatar_url"
+                class="bot-avatar"
+                :src="bot.avatar_url"
+                :alt="`Avatar de ${bot.name}`"
+              />
+              <span v-else class="bot-avatar bot-avatar-fallback" aria-hidden="true">{{
+                bot.name.slice(0, 1).toUpperCase()
+              }}</span>
               <div class="bot-name-wrap">
                 <h2 class="bot-name">{{ bot.name }}</h2>
                 <span class="bot-id">ID · {{ bot.client_id }}</span>
@@ -623,11 +665,17 @@ async function signOut(): Promise<void> {
                 <h1>{{ activePackName }}<span class="heading-period">.</span></h1>
                 <p class="page-description">
                   {{ activePack?.bots.length ?? 0 }} bots ·
-                  {{ selectedGuildName ? `Destino: ${selectedGuildName}` : 'Selecciona un servidor en la cabecera' }}
+                  {{
+                    selectedGuildName
+                      ? `Destino: ${selectedGuildName}`
+                      : 'Selecciona un servidor en la cabecera'
+                  }}
                 </p>
               </div>
               <div class="bot-total">
-                <span class="bot-total-number">{{ (activePack?.bots.length ?? 0).toString().padStart(2, '0') }}</span>
+                <span class="bot-total-number">{{
+                  (activePack?.bots.length ?? 0).toString().padStart(2, '0')
+                }}</span>
                 <span class="bot-total-label">BOTS<br />EN EL PACK</span>
               </div>
             </div>
@@ -639,14 +687,28 @@ async function signOut(): Promise<void> {
           </div>
           <div v-else-if="packDetailError" class="notice notice-error" role="alert">
             {{ packDetailError }}
-            <button v-if="packs.length" class="text-button" type="button" @click="openPack(activePackId)">
+            <button
+              v-if="packs.length"
+              class="text-button"
+              type="button"
+              @click="openPack(activePackId)"
+            >
               Reintentar
             </button>
           </div>
-          <ol v-else-if="activePack" class="pack-detail-list" aria-label="Bots del pack en orden de invitación">
+          <ol
+            v-else-if="activePack"
+            class="pack-detail-list"
+            aria-label="Bots del pack en orden de invitación"
+          >
             <li v-for="(bot, index) in activePack.bots" :key="bot.id" class="pack-detail-item">
               <span class="pack-step-number">{{ String(index + 1).padStart(2, '0') }}</span>
-              <img v-if="bot.avatar_url" class="pack-detail-avatar" :src="bot.avatar_url" :alt="`Avatar de ${bot.name}`" />
+              <img
+                v-if="bot.avatar_url"
+                class="pack-detail-avatar"
+                :src="bot.avatar_url"
+                :alt="`Avatar de ${bot.name}`"
+              />
               <span v-else class="pack-detail-avatar pack-bot-avatar-fallback" aria-hidden="true">
                 {{ bot.name.slice(0, 1).toUpperCase() }}
               </span>
@@ -673,7 +735,9 @@ async function signOut(): Promise<void> {
             <div>
               <div class="eyebrow"><span class="eyebrow-dot"></span> ORGANIZA TU BOLSO</div>
               <h1>Mis packs<span class="heading-period">.</span></h1>
-              <p class="page-description">Agrupa bots y despliega cada uno en orden en tu servidor.</p>
+              <p class="page-description">
+                Agrupa bots y despliega cada uno en orden en tu servidor.
+              </p>
             </div>
             <button
               class="create-bot-button"
@@ -697,15 +761,27 @@ async function signOut(): Promise<void> {
           </div>
           <div v-else-if="packs.length === 0" class="status-panel">
             <span class="status-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none"><path d="M4 7.5h6l2 2h8v9H4v-11Z" /><path d="M4 7.5V6a1 1 0 0 1 1-1h5l2 2" /></svg>
+              <svg viewBox="0 0 24 24" fill="none">
+                <path d="M4 7.5h6l2 2h8v9H4v-11Z" />
+                <path d="M4 7.5V6a1 1 0 0 1 1-1h5l2 2" />
+              </svg>
             </span>
             <h2>Aún no tienes packs</h2>
-            <p>{{ bots.length < 2 ? 'Guarda al menos dos bots para crear tu primer pack.' : 'Agrupa bots para invitarlos uno por uno al servidor elegido.' }}</p>
+            <p>
+              {{
+                bots.length < 2
+                  ? 'Guarda al menos dos bots para crear tu primer pack.'
+                  : 'Agrupa bots para invitarlos uno por uno al servidor elegido.'
+              }}
+            </p>
           </div>
           <section v-else class="packs-grid" aria-label="Packs guardados">
             <article v-for="pack in packs" :key="pack.id" class="pack-card">
               <div class="pack-card-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none"><path d="M4 7.5h6l2 2h8v9H4v-11Z" /><path d="M4 7.5V6a1 1 0 0 1 1-1h5l2 2" /></svg>
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path d="M4 7.5h6l2 2h8v9H4v-11Z" />
+                  <path d="M4 7.5V6a1 1 0 0 1 1-1h5l2 2" />
+                </svg>
               </div>
               <div class="pack-card-copy">
                 <h2>{{ pack.name }}</h2>

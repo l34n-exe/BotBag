@@ -16,21 +16,13 @@ export interface DiscordBotMetadata {
 }
 
 export type DiscordBotServiceErrorCode =
-  | 'invalid_input'
-  | 'not_found'
-  | 'http_error'
-  | 'network_error'
-  | 'invalid_response'
+  'invalid_input' | 'not_found' | 'http_error' | 'network_error' | 'invalid_response'
 
 export class DiscordBotServiceError extends Error {
   readonly code: DiscordBotServiceErrorCode
   readonly status?: number
 
-  constructor(
-    message: string,
-    code: DiscordBotServiceErrorCode,
-    status?: number,
-  ) {
+  constructor(message: string, code: DiscordBotServiceErrorCode, status?: number) {
     super(message)
     this.name = 'DiscordBotServiceError'
     this.code = code

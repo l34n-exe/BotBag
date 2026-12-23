@@ -17,8 +17,5 @@ test('surfaces other database errors instead of reporting a duplicate', () => {
 })
 
 test('provides an explicit message for unexpected save failures', () => {
-  assert.equal(
-    getBotSaveErrorMessage(null),
-    'No se pudo guardar el bot. Inténtalo de nuevo.',
-  )
+  assert.equal(getBotSaveErrorMessage(null), 'No se pudo guardar el bot. Inténtalo de nuevo.')
 })

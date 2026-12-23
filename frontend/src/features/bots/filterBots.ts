@@ -16,7 +16,8 @@ export function filterBots(
     if (!matchesCategory || !matchesPack) return false
     if (!normalizedQuery) return true
 
-    return [bot.name, bot.description ?? '', bot.notes, botCategory, ...bot.tags]
-      .some((value) => value.toLocaleLowerCase('es').includes(normalizedQuery))
+    return [bot.name, bot.description ?? '', bot.notes, botCategory, ...bot.tags].some((value) =>
+      value.toLocaleLowerCase('es').includes(normalizedQuery),
+    )
   })
 }

@@ -26,7 +26,9 @@ export function generateDiscordInviteUrl({
     ['scope', 'bot applications.commands'],
     ['guild_id', guildId],
     ['disable_guild_select', 'true'],
-  ]).toString().replaceAll('+', '%20')
+  ])
+    .toString()
+    .replaceAll('+', '%20')
 
   return `${DISCORD_OAUTH_AUTHORIZE_URL}?${query}`
 }

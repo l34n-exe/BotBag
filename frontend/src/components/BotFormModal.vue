@@ -99,9 +99,10 @@ async function lookupBot(): Promise<void> {
     const metadata = await fetchDiscordBotMetadata(input.value)
     setPreview(metadata)
   } catch (error) {
-    errorMessage.value = error instanceof Error
-      ? error.message
-      : 'No se pudieron consultar los metadatos del bot en Discord.'
+    errorMessage.value =
+      error instanceof Error
+        ? error.message
+        : 'No se pudieron consultar los metadatos del bot en Discord.'
   } finally {
     isLookingUp.value = false
   }
@@ -150,12 +151,7 @@ function close(): void {
 
 <template>
   <Teleport to="body">
-    <div
-      v-if="open"
-      class="modal-backdrop"
-      @click.self="close"
-      @keydown.esc="close"
-    >
+    <div v-if="open" class="modal-backdrop" @click.self="close" @keydown.esc="close">
       <section
         class="modal-dialog"
         role="dialog"
@@ -220,7 +216,9 @@ function close(): void {
             <div class="preview-details">
               <h3>{{ currentPreview.name }}</h3>
               <span class="bot-id">ID · {{ currentPreview.id }}</span>
-              <p>{{ currentPreview.description || 'Este bot no tiene una descripción pública.' }}</p>
+              <p>
+                {{ currentPreview.description || 'Este bot no tiene una descripción pública.' }}
+              </p>
             </div>
           </section>
 

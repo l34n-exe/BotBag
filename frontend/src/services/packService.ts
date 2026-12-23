@@ -20,9 +20,7 @@ export async function fetchPacks(): Promise<PackRecord[]> {
 }
 
 export async function fetchPackBotIdsByPack(): Promise<PackBotIdsByPack> {
-  const { data, error } = await getSupabaseClient()
-    .from('pack_bots')
-    .select('pack_id, bot_id')
+  const { data, error } = await getSupabaseClient().from('pack_bots').select('pack_id, bot_id')
 
   if (error) throw error
 
@@ -37,11 +35,10 @@ export async function fetchPackBotIdsByPack(): Promise<PackBotIdsByPack> {
 export async function createPack(name: string, botIds: string[]): Promise<string> {
   const draft = validatePackDraft(name, botIds)
 
-  const { data, error } = await getSupabaseClient()
-    .rpc('create_pack_with_bots', {
-      p_name: draft.name,
-      p_bot_ids: draft.botIds,
-    })
+  const { data, error } = await getSupabaseClient().rpc('create_pack_with_bots', {
+    p_name: draft.name,
+    p_bot_ids: draft.botIds,
+  })
 
   if (error) throw error
   return data
@@ -69,7 +66,10 @@ export async function fetchPackDetail(packId: string): Promise<PackDetail> {
   const { data: bots, error: botsError } = await client
     .from('bots')
     .select('*')
-    .in('id', packBots.map(({ bot_id }) => bot_id))
+    .in(
+      'id',
+      packBots.map(({ bot_id }) => bot_id),
+    )
 
   if (botsError) throw botsError
 
