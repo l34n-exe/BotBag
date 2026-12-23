@@ -16,6 +16,7 @@ Las operaciones de dominio están separadas en `src/features`, `src/services` y 
 
 - Node.js `>=22.18.0` (la versión configurada para CI es Node 22).
 - npm 10 o compatible.
+- Docker Desktop o Docker Engine activo para las pruebas de integración de base de datos.
 - Un proyecto Supabase y una aplicación OAuth2 de Discord para ejecutar la autenticación y las operaciones remotas.
 
 ## Instalación desde un clon limpio
@@ -64,14 +65,17 @@ Edita `frontend/.env.local` y asigna las credenciales de tu propio proyecto:
 
 Ejecuta estos comandos desde `frontend/`:
 
-| Comando                | Propósito                                                   |
-| ---------------------- | ----------------------------------------------------------- |
-| `npm run dev`          | Servidor de desarrollo.                                     |
-| `npm test`             | Suite automatizada con el test runner integrado de Node.js. |
-| `npm run lint`         | ESLint para TypeScript, JavaScript y componentes Vue.       |
-| `npm run format:check` | Verifica formato con Prettier sin modificar archivos.       |
-| `npm run build`        | Comprueba tipos y genera el bundle de producción.           |
-| `npm run preview`      | Sirve localmente el bundle ya generado.                     |
+| Comando                | Propósito                                                         |
+| ---------------------- | ----------------------------------------------------------------- |
+| `npm run dev`          | Servidor de desarrollo.                                           |
+| `npm test`             | Suite automatizada con el test runner integrado de Node.js.       |
+| `npm run db:start`     | Inicia el stack local de Supabase en Docker y aplica migraciones. |
+| `npm run test:db`      | Ejecuta pruebas pgTAP de packs y políticas RLS en la base local.  |
+| `npm run db:stop`      | Detiene los servicios Supabase locales.                           |
+| `npm run lint`         | ESLint para TypeScript, JavaScript y componentes Vue.             |
+| `npm run format:check` | Verifica formato con Prettier sin modificar archivos.             |
+| `npm run build`        | Comprueba tipos y genera el bundle de producción.                 |
+| `npm run preview`      | Sirve localmente el bundle ya generado.                           |
 
 ### Funcionalidades y validación
 
@@ -80,9 +84,12 @@ Ejecuta estos comandos desde `frontend/`:
 | Inventario                | Previsualiza bots por ID/enlace OAuth2, guarda metadatos, categoría, etiquetas y notas; evita duplicados. | Parseo de entradas, respuesta de metadatos y traducción de errores de guardado.                        |
 | Búsqueda                  | Filtra por nombre, descripción, categoría, notas y etiquetas; combina categoría y pertenencia a packs.    | Casos de búsqueda, filtros combinados, limpieza y deduplicación de etiquetas.                          |
 | Servidores e invitaciones | Filtra servidores con permisos de administración y genera enlaces OAuth2 con destino y permisos.          | Permisos válidos/insuficientes, datos malformados, token vencido y parámetros de invitación inválidos. |
-| Packs                     | Exige nombre y al menos dos bots únicos; persiste la selección en orden y muestra invitación individual.  | Nombre vacío, cantidad mínima, IDs repetidos y conservación del orden.                                 |
+| Packs                     | Exige nombre y al menos dos bots únicos; persiste la selección en orden y muestra invitación individual.  | Validaciones unitarias y pruebas pgTAP de transacción, orden y errores por bots ajenos.                |
+| Aislamiento RLS           | Limita lecturas, modificaciones y eliminaciones al propietario; restringe la RPC a usuarios autenticados. | Pruebas pgTAP con dos usuarios autenticados y un usuario anónimo sobre las tablas reales.              |
 
-Las pruebas usan respuestas HTTP controladas y cubren casos exitosos y límites sin depender de credenciales externas. La autenticación real, las políticas RLS desplegadas y las llamadas a un proyecto Supabase/Discord deben verificarse además con la configuración del proyecto.
+Las pruebas de frontend usan respuestas HTTP controladas y cubren casos exitosos y límites sin depender de credenciales externas. Las pruebas de base de datos aplican las migraciones a un Supabase local y verifican RLS/RPC sobre PostgreSQL; no requieren enlazar ni modificar el proyecto remoto. La autenticación Discord real y las llamadas a Discord deben verificarse con la configuración del proyecto.
+
+La suite pgTAP contiene 21 aserciones sobre el RPC, atomicidad, orden de bots, validaciones, aislamiento entre dos propietarios y permisos anónimos. Se ejecutó el archivo contra PostgreSQL local después de aplicar todas las migraciones; las 21 aserciones resultaron `ok`.
 
 ## Decisiones de Diseño Asistidas
 
@@ -124,4 +131,19 @@ $ npm test
 # todo 0
 ```
 
-La compilación de producción también se verificó con `npm run build`. El workflow `.github/workflows/quality.yml` repite instalación limpia, lint, formato, tests y build en GitHub Actions para cada push y pull request.
+Las pruebas pgTAP se ejecutan con Docker activo:
+
+```sh
+npm run db:start
+npm run test:db
+npm run db:stop
+```
+
+Resumen de la ejecución local de `packs_rls_test.sql`:
+
+```text
+TAP plan: 1..21
+Assertions: 21 passed, 0 failed.
+```
+
+El workflow `.github/workflows/quality.yml` repite instalación limpia, lint, formato, pruebas unitarias, pruebas pgTAP y build en GitHub Actions para cada push y pull request. La compilación de producción también se verifica con `npm run build`.

@@ -1,0 +1,1 @@
+revoke execute on function public.create_pack_with_bots(text, uuid[]) from anon;

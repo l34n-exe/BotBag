@@ -635,6 +635,7 @@ input:focus-visible {
   line-height: 1.55;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .bot-tags {
@@ -692,6 +693,7 @@ input:focus-visible {
   white-space: pre-wrap;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .bot-notes-empty {
