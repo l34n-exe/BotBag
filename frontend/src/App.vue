@@ -7,13 +7,20 @@ import { filterBots } from './features/bots/filterBots'
 import { getSupabaseClient } from './lib/supabase'
 import { fetchDiscordGuilds, type DiscordGuild } from './services/discordGuildService'
 import { generateDiscordInviteUrl } from './services/discordInviteService'
-import { fetchPackDetail, fetchPacks, type PackDetail } from './services/packService'
+import {
+  fetchPackBotIdsByPack,
+  fetchPackDetail,
+  fetchPacks,
+  type PackBotIdsByPack,
+  type PackDetail,
+} from './services/packService'
 import type { BotRecord, PackRecord } from './types/database'
 
 const session = ref<Session | null>(null)
 const bots = ref<BotRecord[]>([])
 const searchQuery = ref('')
 const selectedCategory = ref('Todas')
+const selectedPackId = ref('')
 const isLoading = ref(true)
 const errorMessage = ref('')
 const isBotModalOpen = ref(false)
@@ -21,6 +28,7 @@ const editingBot = ref<BotRecord | null>(null)
 const isPackModalOpen = ref(false)
 const activeView = ref<'inventory' | 'packs'>('inventory')
 const packs = ref<PackRecord[]>([])
+const packBotIdsByPack = ref<PackBotIdsByPack>({})
 const activePackId = ref('')
 const activePack = ref<PackDetail | null>(null)
 const isPacksLoading = ref(false)
@@ -45,6 +53,9 @@ const categories = computed(() => [
   ...new Set(bots.value.map((bot) => bot.category || 'Sin categoría').sort((a, b) => a.localeCompare(b, 'es'))),
 ])
 const botCategories = computed(() => categories.value.filter((category) => category !== 'Todas'))
+const selectedPackBotIds = computed(() =>
+  selectedPackId.value ? packBotIdsByPack.value[selectedPackId.value] ?? [] : undefined,
+)
 const selectedGuildName = computed(() =>
   guilds.value.find((guild) => guild.id === selectedGuildId.value)?.name ?? '',
 )
@@ -55,7 +66,7 @@ const activePackName = computed(() =>
 )
 
 const filteredBots = computed(() =>
-  filterBots(bots.value, searchQuery.value, selectedCategory.value),
+  filterBots(bots.value, searchQuery.value, selectedCategory.value, selectedPackBotIds.value),
 )
 
 function openBotForm(bot: BotRecord | null = null): void {
@@ -132,8 +143,17 @@ async function loadPacks(): Promise<void> {
   packsError.value = ''
   isPacksLoading.value = true
   try {
-    const data = await fetchPacks()
-    if (currentRequest === packsRequestId) packs.value = data
+    const [data, botIdsByPack] = await Promise.all([
+      fetchPacks(),
+      fetchPackBotIdsByPack(),
+    ])
+    if (currentRequest === packsRequestId) {
+      packs.value = data
+      packBotIdsByPack.value = botIdsByPack
+      if (!data.some((pack) => pack.id === selectedPackId.value)) {
+        selectedPackId.value = ''
+      }
+    }
   } catch (error) {
     if (currentRequest === packsRequestId) {
       packsError.value = error instanceof Error
@@ -221,6 +241,8 @@ function onAuthStateChange(nextSession: Session | null): void {
     packsRequestId += 1
     packDetailRequestId += 1
     packs.value = []
+    packBotIdsByPack.value = {}
+    selectedPackId.value = ''
     activePackId.value = ''
     activePack.value = null
     activeView.value = 'inventory'
@@ -242,6 +264,8 @@ function onAuthStateChange(nextSession: Session | null): void {
     bots.value = []
     void loadBots(nextSession.user.id)
     packs.value = []
+    packBotIdsByPack.value = {}
+    selectedPackId.value = ''
     activePackId.value = ''
     activePack.value = null
     activeView.value = 'inventory'
@@ -460,8 +484,8 @@ async function signOut(): Promise<void> {
             <input
               v-model="searchQuery"
               type="search"
-              placeholder="Buscar bots, notas..."
-              aria-label="Buscar bots por nombre, descripción, categoría o notas"
+              placeholder="Buscar bots, notas, etiquetas..."
+              aria-label="Buscar bots por nombre, descripción, categoría, notas o etiquetas"
             />
             <kbd>/</kbd>
           </label>
@@ -470,6 +494,15 @@ async function signOut(): Promise<void> {
             <select v-model="selectedCategory" aria-label="Filtrar por categoría">
               <option v-for="category in categories" :key="category" :value="category">
                 {{ category }}
+              </option>
+            </select>
+          </label>
+          <label v-if="packs.length" class="toolbar-category">
+            <span>PACK</span>
+            <select v-model="selectedPackId" aria-label="Filtrar por pack">
+              <option value="">Todos los packs</option>
+              <option v-for="pack in packs" :key="pack.id" :value="pack.id">
+                {{ pack.name }}
               </option>
             </select>
           </label>
@@ -510,8 +543,12 @@ async function signOut(): Promise<void> {
 
         <div v-else-if="session && filteredBots.length === 0 && !errorMessage" class="status-panel compact-status">
           <h2>No encontramos bots</h2>
-          <p>Prueba con otra búsqueda o selecciona una categoría diferente.</p>
-          <button class="text-button" type="button" @click="searchQuery = ''; selectedCategory = 'Todas'">
+          <p>Prueba con otra búsqueda, categoría o pack.</p>
+          <button
+            class="text-button"
+            type="button"
+            @click="searchQuery = ''; selectedCategory = 'Todas'; selectedPackId = ''"
+          >
             Limpiar filtros
           </button>
         </div>
@@ -551,6 +588,9 @@ async function signOut(): Promise<void> {
               <span class="bot-status-dot" title="Guardado en tu bolso"></span>
             </div>
             <p v-if="bot.description" class="bot-description">{{ bot.description }}</p>
+            <div v-if="bot.tags.length" class="bot-tags" :aria-label="`Etiquetas de ${bot.name}`">
+              <span v-for="tag in bot.tags" :key="tag" class="bot-tag">{{ tag }}</span>
+            </div>
             <div class="card-divider"></div>
             <div class="notes-label">
               <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">

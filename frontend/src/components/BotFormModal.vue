@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { getBotSaveErrorMessage } from '../features/bots/getBotSaveErrorMessage'
+import { parseBotTags } from '../features/bots/parseBotTags'
 import { saveBotRecord } from '../services/botCatalogService'
 import { fetchDiscordBotMetadata, parseDiscordBotInput } from '../services/discordBotService'
 import type { BotRecord } from '../types/database'
@@ -29,6 +30,7 @@ const input = ref('')
 const permissions = ref('0')
 const selectedCategory = ref('Sin categoría')
 const notes = ref('')
+const tagsInput = ref('')
 const preview = ref<BotPreview | null>(null)
 const previewClientId = ref('')
 const errorMessage = ref('')
@@ -59,6 +61,7 @@ watch(
     permissions.value = bot?.permissions ?? '0'
     selectedCategory.value = bot?.category || 'Sin categoría'
     notes.value = bot?.notes ?? ''
+    tagsInput.value = bot?.tags.join(', ') ?? ''
     preview.value = bot
       ? {
           id: bot.client_id,
@@ -126,6 +129,7 @@ async function saveBot(): Promise<void> {
         avatar_url: botPreview.avatarUrl,
         notes: notes.value.trim(),
         category: selectedCategory.value,
+        tags: parseBotTags(tagsInput.value),
       },
       props.bot?.id,
     )
@@ -240,6 +244,16 @@ function close(): void {
                 {{ category }}
               </option>
             </select>
+          </label>
+
+          <label class="form-field">
+            <span>Etiquetas</span>
+            <input
+              v-model="tagsInput"
+              type="text"
+              placeholder="música, moderación, utilidades"
+              :disabled="isSaving"
+            />
           </label>
 
           <label class="form-field">

@@ -627,6 +627,26 @@ input:focus-visible {
   -webkit-line-clamp: 2;
 }
 
+.bot-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 10px;
+}
+
+.bot-tag {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 4px 7px;
+  border: 1px solid #e8eadf;
+  border-radius: 12px;
+  background: #f8f8f3;
+  color: #68745b;
+  font-size: 8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .card-divider {
   height: 1px;
   margin: 16px 0 12px;
@@ -906,8 +926,19 @@ input:focus-visible {
     max-width: 120px;
   }
 
+  .toolbar {
+    flex-wrap: wrap;
+  }
+
+  .search-box {
+    flex-basis: 100%;
+  }
+
   .toolbar-category {
+    min-width: 0;
+    flex: 1;
     gap: 7px;
+    justify-content: space-between;
     padding-left: 10px;
   }
 
@@ -916,7 +947,7 @@ input:focus-visible {
   }
 
   .toolbar-category select {
-    max-width: 105px;
+    max-width: 130px;
   }
 
   .inventory-footer {

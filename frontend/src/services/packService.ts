@@ -7,6 +7,8 @@ export interface PackDetail {
   bots: BotRecord[]
 }
 
+export type PackBotIdsByPack = Record<string, string[]>
+
 export async function fetchPacks(): Promise<PackRecord[]> {
   const { data, error } = await getSupabaseClient()
     .from('packs')
@@ -15,6 +17,21 @@ export async function fetchPacks(): Promise<PackRecord[]> {
 
   if (error) throw error
   return data
+}
+
+export async function fetchPackBotIdsByPack(): Promise<PackBotIdsByPack> {
+  const { data, error } = await getSupabaseClient()
+    .from('pack_bots')
+    .select('pack_id, bot_id')
+
+  if (error) throw error
+
+  return data.reduce<PackBotIdsByPack>((botIdsByPack, { pack_id, bot_id }) => {
+    const packBotIds = botIdsByPack[pack_id] ?? []
+    packBotIds.push(bot_id)
+    botIdsByPack[pack_id] = packBotIds
+    return botIdsByPack
+  }, {})
 }
 
 export async function createPack(name: string, botIds: string[]): Promise<string> {

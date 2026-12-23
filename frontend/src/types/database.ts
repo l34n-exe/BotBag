@@ -8,6 +8,7 @@ export type BotRecord = {
   avatar_url: string | null
   notes: string
   category: string
+  tags: string[]
   created_at: string
 }
 
