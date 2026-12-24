@@ -95,9 +95,15 @@ La suite pgTAP contiene 21 aserciones sobre el RPC, atomicidad, orden de bots, v
 
 La IA (GitHub Copilot) se usó como herramienta de apoyo para iterar el estilo visual a partir de referencias, retirar restos de plantilla y consolidar documentación y controles de calidad. La arquitectura funcional del repositorio mantiene los límites observables en el código: lógica de dominio en funciones y servicios, acceso a datos detrás de Supabase y aislamiento por RLS; la creación de packs se delega a una RPC transaccional.
 
+Ejemplos concretos de decisiones durante este cierre:
+
+- **Aceptada:** retirar la migración vacía `20261221170000_add_catalog_owner_policies.sql`. La migración principal de catálogo ya habilita RLS y crea las políticas de propietario para `bots`, `packs` y `pack_bots`; mantener otra migración sin SQL no cambiaba la seguridad y generaba ruido en `db push`.
+- **Modificada:** corregir el resultado documentado de `npm test` a 21 tests reales, en vez de contar el archivo de test vacío que Node detectaba como un subtest adicional. El archivo no contenía aserciones; tras quitarlo, la suite da 21 aprobados. Las 21 aserciones pgTAP son un conteo separado, no deben sumarse ni confundirse con los tests de frontend.
+- **Descartada:** reescribir con rebase los mensajes históricos con typos. Esos commits ya están publicados en `origin/main`; cambiarlos reescribiría historial compartido y exigiría coordinar un push forzado, un costo innecesario para esta limpieza.
+
 Las sugerencias se contrastaron con el código existente y se conservaron tras ejecutar lint, formato, pruebas y compilación. El rediseño visual también se comprobó en una vista local de escritorio y móvil. La IA no sustituye la configuración de credenciales, la revisión de permisos en el proyecto desplegado ni la decisión final de quien mantiene el repositorio.
 
-El historial previo se conserva intacto. Los cambios de cierre se registran en un commit separado y explícito, sin atribuir retroactivamente como manual o generado por IA commits antiguos cuya autoría no se puede inferir solo por su contenido.
+El historial previo se conserva intacto; no se reescriben mensajes de commits ya publicados ni se atribuye retroactivamente su autoría.
 
 ## Evidencia de calidad
 
@@ -121,10 +127,10 @@ All matched files use Prettier code style!
 
 ```text
 $ npm test
-1..22
-# tests 22
+1..21
+# tests 21
 # suites 0
-# pass 22
+# pass 21
 # fail 0
 # cancelled 0
 # skipped 0
