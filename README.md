@@ -95,15 +95,15 @@ La suite pgTAP contiene 21 aserciones sobre el RPC, atomicidad, orden de bots, v
 
 La IA (GitHub Copilot) se usó como herramienta de apoyo para iterar el estilo visual a partir de referencias, retirar restos de plantilla y consolidar documentación y controles de calidad. La arquitectura funcional del repositorio mantiene los límites observables en el código: lógica de dominio en funciones y servicios, acceso a datos detrás de Supabase y aislamiento por RLS; la creación de packs se delega a una RPC transaccional.
 
-Ejemplos concretos de decisiones durante este cierre:
+Ejemplos de sugerencias de Copilot revisadas durante el cierre:
 
-- **Aceptada:** retirar la migración vacía `20261221170000_add_catalog_owner_policies.sql`. La migración principal de catálogo ya habilita RLS y crea las políticas de propietario para `bots`, `packs` y `pack_bots`; mantener otra migración sin SQL no cambiaba la seguridad y generaba ruido en `db push`.
-- **Modificada:** corregir el resultado documentado de `npm test` a 21 tests reales, en vez de contar el archivo de test vacío que Node detectaba como un subtest adicional. El archivo no contenía aserciones; tras quitarlo, la suite da 21 aprobados. Las 21 aserciones pgTAP son un conteo separado, no deben sumarse ni confundirse con los tests de frontend.
-- **Descartada:** reescribir con rebase los mensajes históricos con typos. Esos commits ya están publicados en `origin/main`; cambiarlos reescribiría historial compartido y exigiría coordinar un push forzado, un costo innecesario para esta limpieza.
+- **Aceptada:** eliminar la migración vacía `20261221170000_add_catalog_owner_policies.sql`. Se verificó que la migración principal ya habilita RLS y crea las políticas de propietario para `bots`, `packs` y `pack_bots`; dejar un archivo sin SQL no agregaba protección y solo generaba ruido en `supabase db push`.
+- **Modificada:** corregir la evidencia de `npm test` a 21 tests, no 22. La ejecución actualizada confirma 21 tests Node aprobados; las 21 aserciones pgTAP se documentan aparte porque son una suite distinta.
+- **Descartada:** usar rebase interactivo para corregir los typos de commits ya publicados. `main` está sincronizada con `origin/main`; reescribir esos commits cambiaría hashes compartidos y requeriría coordinar un push forzado, un riesgo innecesario para esta limpieza.
 
 Las sugerencias se contrastaron con el código existente y se conservaron tras ejecutar lint, formato, pruebas y compilación. El rediseño visual también se comprobó en una vista local de escritorio y móvil. La IA no sustituye la configuración de credenciales, la revisión de permisos en el proyecto desplegado ni la decisión final de quien mantiene el repositorio.
 
-El historial previo se conserva intacto; no se reescriben mensajes de commits ya publicados ni se atribuye retroactivamente su autoría.
+El historial previo se conserva intacto. Los cambios de cierre se registran en un commit separado y explícito, sin atribuir retroactivamente como manual o generado por IA commits antiguos cuya autoría no se puede inferir solo por su contenido.
 
 ## Evidencia de calidad
 
