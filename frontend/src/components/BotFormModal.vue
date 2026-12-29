@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useModalFocus } from '../composables/useModalFocus'
 import { getBotSaveErrorMessage } from '../features/bots/getBotSaveErrorMessage'
 import { parseBotTags } from '../features/bots/parseBotTags'
 import { saveBotRecord } from '../services/botCatalogService'
@@ -111,6 +112,7 @@ async function lookupBot(): Promise<void> {
 async function saveBot(): Promise<void> {
   const botPreview = currentPreview.value
   if (!botPreview || isSaving.value) return
+  const userId = props.userId
 
   errorMessage.value = ''
   if (!/^\d+$/.test(permissions.value)) {
@@ -121,7 +123,7 @@ async function saveBot(): Promise<void> {
 
   try {
     const bot = await saveBotRecord(
-      props.userId,
+      userId,
       {
         client_id: botPreview.id,
         permissions: permissions.value,
@@ -135,6 +137,7 @@ async function saveBot(): Promise<void> {
       props.bot?.id,
     )
 
+    if (props.userId !== userId) return
     emit('saved', bot)
     emit('close')
   } catch (error) {
@@ -147,16 +150,21 @@ async function saveBot(): Promise<void> {
 function close(): void {
   if (!isSaving.value && !isLookingUp.value) emit('close')
 }
+
+const { setDialog, handleKeydown } = useModalFocus(() => props.open, close)
 </script>
 
 <template>
   <Teleport to="body">
-    <div v-if="open" class="modal-backdrop" @click.self="close" @keydown.esc="close">
+    <div v-if="open" class="modal-backdrop" @click.self="close">
       <section
+        :ref="setDialog"
         class="modal-dialog"
         role="dialog"
         aria-modal="true"
         :aria-labelledby="'bot-modal-title'"
+        tabindex="-1"
+        @keydown="handleKeydown"
       >
         <header class="modal-header">
           <div>

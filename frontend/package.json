@@ -11,11 +11,12 @@
     "build": "vue-tsc -b && vite build",
     "preview": "vite preview",
     "test": "node --test",
+    "test:e2e": "playwright test",
     "db:start": "supabase start",
     "test:db": "supabase test db",
     "db:stop": "supabase stop",
     "lint": "eslint .",
-    "format:check": "prettier --check \"src/**/*.{css,mjs,ts,vue}\" \"*.{html,js,json,ts}\" \"package-lock.json\" \".vscode/*.json\" \"supabase/config.jsonc\" \"../README.md\""
+    "format:check": "prettier --check \"src/**/*.{css,mjs,ts,vue}\" \"e2e/**/*.ts\" \"*.{html,js,json,ts}\" \"package-lock.json\" \".vscode/*.json\" \"supabase/config.jsonc\" \"../README.md\""
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.1",
@@ -23,6 +24,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "@vitejs/plugin-vue": "^6.1.1",
     "@vue/tsconfig": "^0.9.1",

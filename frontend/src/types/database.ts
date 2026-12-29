@@ -84,6 +84,14 @@ export interface Database {
         }
         Returns: string
       }
+      update_pack_with_bots: {
+        Args: {
+          p_pack_id: string
+          p_name: string
+          p_bot_ids: string[]
+        }
+        Returns: string
+      }
     }
     Enums: Record<string, never>
     CompositeTypes: Record<string, never>

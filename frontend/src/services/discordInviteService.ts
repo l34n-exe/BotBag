@@ -13,9 +13,10 @@ export function generateDiscordInviteUrl({
   permissions,
   guildId,
 }: DiscordInviteInput): string {
-  if (!SNOWFLAKE_PATTERN.test(clientId) || !SNOWFLAKE_PATTERN.test(guildId)) {
-    throw new Error('El ID del bot o del servidor de Discord no es válido.')
-  }
+  if (!SNOWFLAKE_PATTERN.test(clientId))
+    throw new Error('El enlace del bot tiene un ID de Discord inválido.')
+  if (!SNOWFLAKE_PATTERN.test(guildId))
+    throw new Error('El servidor ya no existe o su ID de Discord no es válido.')
   if (!PERMISSIONS_PATTERN.test(permissions)) {
     throw new Error('Los permisos del bot deben ser un número entero no negativo.')
   }

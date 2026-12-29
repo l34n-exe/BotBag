@@ -81,6 +81,16 @@ export async function fetchDiscordGuilds(
       'La autorización de Discord expiró. Vuelve a conectar tu cuenta para cargar los servidores.',
     )
   }
+  if (response.status === 403) {
+    throw new DiscordGuildServiceError(
+      'Discord rechazó el acceso a tus servidores. Confirma el permiso «guilds» al reconectar.',
+    )
+  }
+  if (response.status === 429) {
+    throw new DiscordGuildServiceError(
+      'Discord está limitando las consultas. Espera un momento y vuelve a cargar los servidores.',
+    )
+  }
   if (!response.ok) {
     throw new DiscordGuildServiceError(
       `Discord no pudo cargar tus servidores (HTTP ${response.status}).`,

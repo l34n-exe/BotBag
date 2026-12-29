@@ -3,11 +3,14 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import type { Session, Subscription } from '@supabase/supabase-js'
 import BotFormModal from './components/BotFormModal.vue'
 import PackFormModal from './components/PackFormModal.vue'
+import { createRequestGuard } from './features/async/createRequestGuard'
 import { filterBots } from './features/bots/filterBots'
 import { getSupabaseClient } from './lib/supabase'
+import { deleteBotRecord, fetchBotRecords } from './services/botCatalogService'
 import { fetchDiscordGuilds, type DiscordGuild } from './services/discordGuildService'
 import { generateDiscordInviteUrl } from './services/discordInviteService'
 import {
+  deletePack,
   fetchPackBotIdsByPack,
   fetchPackDetail,
   fetchPacks,
@@ -26,6 +29,7 @@ const errorMessage = ref('')
 const isBotModalOpen = ref(false)
 const editingBot = ref<BotRecord | null>(null)
 const isPackModalOpen = ref(false)
+const editingPack = ref<PackRecord | null>(null)
 const activeView = ref<'inventory' | 'packs'>('inventory')
 const packs = ref<PackRecord[]>([])
 const packBotIdsByPack = ref<PackBotIdsByPack>({})
@@ -40,13 +44,18 @@ const selectedGuildId = ref('')
 const isGuildsLoading = ref(false)
 const guildsError = ref('')
 const inviteError = ref('')
+const inviteMessage = ref('')
+const successMessage = ref('')
+const accountMessage = ref('')
+const searchInput = ref<HTMLInputElement | null>(null)
 
 let authSubscription: Subscription | undefined
-let requestId = 0
-let guildRequestId = 0
-let packsRequestId = 0
-let packDetailRequestId = 0
+const botRequests = createRequestGuard()
+const guildRequests = createRequestGuard()
+const packRequests = createRequestGuard()
+const packDetailRequests = createRequestGuard()
 let authInitialized = false
+let packEditorUserId: string | null = null
 
 const categories = computed(() => [
   'Todas',
@@ -59,6 +68,11 @@ const categories = computed(() => [
 const botCategories = computed(() => categories.value.filter((category) => category !== 'Todas'))
 const selectedPackBotIds = computed(() =>
   selectedPackId.value ? (packBotIdsByPack.value[selectedPackId.value] ?? []) : undefined,
+)
+const packFormBotIds = computed(() =>
+  editingPack.value && activePack.value?.pack.id === editingPack.value.id
+    ? activePack.value.bots.map((bot) => bot.id)
+    : [],
 )
 const selectedGuildName = computed(
   () => guilds.value.find((guild) => guild.id === selectedGuildId.value)?.name ?? '',
@@ -80,7 +94,13 @@ function openBotForm(bot: BotRecord | null = null): void {
 }
 
 function onBotSaved(savedBot: BotRecord): void {
+  if (savedBot.user_id !== session.value?.user.id) return
+
   const existingIndex = bots.value.findIndex((bot) => bot.id === savedBot.id)
+  successMessage.value =
+    existingIndex === -1
+      ? `${savedBot.name} se agregó a tu bolso.`
+      : `${savedBot.name} se actualizó.`
   if (existingIndex === -1) {
     bots.value.push(savedBot)
   } else {
@@ -89,8 +109,34 @@ function onBotSaved(savedBot: BotRecord): void {
   bots.value.sort((a, b) => a.name.localeCompare(b.name, 'es'))
 }
 
+async function confirmDeleteBot(bot: BotRecord): Promise<void> {
+  if (!window.confirm(`¿Eliminar ${bot.name} de tu inventario?`)) return
+
+  const deletingUserId = session.value?.user.id
+  errorMessage.value = ''
+  try {
+    await deleteBotRecord(bot.user_id, bot.id)
+    if (session.value?.user.id !== deletingUserId) return
+    bots.value = bots.value.filter((savedBot) => savedBot.id !== bot.id)
+    for (const botIds of Object.values(packBotIdsByPack.value)) {
+      const index = botIds.indexOf(bot.id)
+      if (index !== -1) botIds.splice(index, 1)
+    }
+    const detail = activePack.value
+    if (detail) {
+      detail.bots = detail.bots.filter((savedBot) => savedBot.id !== bot.id)
+    }
+    successMessage.value = `${bot.name} se eliminó de tu bolso.`
+  } catch (error) {
+    errorMessage.value =
+      error instanceof Error
+        ? `No se pudo eliminar el bot: ${error.message}`
+        : 'No se pudo eliminar el bot.'
+  }
+}
+
 async function loadGuilds(currentSession: Session): Promise<void> {
-  const currentRequest = ++guildRequestId
+  const currentRequest = guildRequests.begin()
   const providerToken = currentSession.provider_token
   guildsError.value = ''
 
@@ -106,7 +152,10 @@ async function loadGuilds(currentSession: Session): Promise<void> {
   isGuildsLoading.value = true
   try {
     const availableGuilds = await fetchDiscordGuilds(providerToken)
-    if (currentRequest !== guildRequestId || session.value?.user.id !== currentSession.user.id)
+    if (
+      !guildRequests.isCurrent(currentRequest) ||
+      session.value?.user.id !== currentSession.user.id
+    )
       return
 
     guilds.value = availableGuilds
@@ -114,29 +163,40 @@ async function loadGuilds(currentSession: Session): Promise<void> {
       selectedGuildId.value = availableGuilds[0]?.id ?? ''
     }
   } catch (error) {
-    if (currentRequest === guildRequestId) {
+    if (guildRequests.isCurrent(currentRequest)) {
       guilds.value = []
       selectedGuildId.value = ''
       guildsError.value =
         error instanceof Error ? error.message : 'No se pudieron cargar tus servidores de Discord.'
     }
   } finally {
-    if (currentRequest === guildRequestId) isGuildsLoading.value = false
+    if (guildRequests.isCurrent(currentRequest)) isGuildsLoading.value = false
   }
 }
 
 function inviteBot(bot: BotRecord): void {
   inviteError.value = ''
+  inviteMessage.value = ''
   try {
-    if (!selectedGuildId.value) {
-      throw new Error('Selecciona un servidor antes de invitar el bot.')
+    const guild = guilds.value.find((candidate) => candidate.id === selectedGuildId.value)
+    if (!selectedGuildId.value || !guild) {
+      throw new Error('Elige un servidor administrable en la cabecera antes de invitar el bot.')
     }
     const inviteUrl = generateDiscordInviteUrl({
       clientId: bot.client_id,
       permissions: bot.permissions,
       guildId: selectedGuildId.value,
     })
-    window.open(inviteUrl, '_blank', 'noopener,noreferrer')
+    const inviteWindow = window.open(inviteUrl, '_blank')
+    if (!inviteWindow) {
+      throw new Error(
+        'Discord no se pudo abrir. Habilita las ventanas emergentes e inténtalo de nuevo.',
+      )
+    }
+    inviteWindow.opener = null
+    inviteMessage.value =
+      `Se abrió Discord para invitar a ${bot.name} a ${guild.name}. ` +
+      'Completa o cancela la autorización allí; Discord no permite confirmar desde BotBag si fue aceptada.'
   } catch (error) {
     inviteError.value =
       error instanceof Error ? error.message : 'No se pudo generar el enlace de invitación.'
@@ -144,12 +204,14 @@ function inviteBot(bot: BotRecord): void {
 }
 
 async function loadPacks(): Promise<void> {
-  const currentRequest = ++packsRequestId
+  const userId = session.value?.user.id
+  if (!userId) return
+  const currentRequest = packRequests.begin()
   packsError.value = ''
   isPacksLoading.value = true
   try {
     const [data, botIdsByPack] = await Promise.all([fetchPacks(), fetchPackBotIdsByPack()])
-    if (currentRequest === packsRequestId) {
+    if (packRequests.isCurrent(currentRequest) && session.value?.user.id === userId) {
       packs.value = data
       packBotIdsByPack.value = botIdsByPack
       if (!data.some((pack) => pack.id === selectedPackId.value)) {
@@ -157,19 +219,20 @@ async function loadPacks(): Promise<void> {
       }
     }
   } catch (error) {
-    if (currentRequest === packsRequestId) {
+    if (packRequests.isCurrent(currentRequest) && session.value?.user.id === userId) {
       packsError.value =
         error instanceof Error
           ? `No se pudieron cargar los packs: ${error.message}`
           : 'No se pudieron cargar los packs.'
     }
   } finally {
-    if (currentRequest === packsRequestId) isPacksLoading.value = false
+    if (packRequests.isCurrent(currentRequest)) isPacksLoading.value = false
   }
 }
 
 async function openPack(packId: string): Promise<void> {
-  const currentRequest = ++packDetailRequestId
+  const currentRequest = packDetailRequests.begin()
+  const userId = session.value?.user.id
   activeView.value = 'packs'
   activePackId.value = packId
   activePack.value = null
@@ -177,27 +240,34 @@ async function openPack(packId: string): Promise<void> {
   isPackDetailLoading.value = true
   try {
     const detail = await fetchPackDetail(packId)
-    if (currentRequest === packDetailRequestId) activePack.value = detail
+    if (packDetailRequests.isCurrent(currentRequest) && session.value?.user.id === userId) {
+      activePack.value = detail
+    }
   } catch (error) {
-    if (currentRequest === packDetailRequestId) {
+    if (packDetailRequests.isCurrent(currentRequest) && session.value?.user.id === userId) {
       packDetailError.value =
         error instanceof Error
           ? `No se pudo abrir el pack: ${error.message}`
           : 'No se pudo abrir el pack.'
     }
   } finally {
-    if (currentRequest === packDetailRequestId) isPackDetailLoading.value = false
+    if (packDetailRequests.isCurrent(currentRequest)) isPackDetailLoading.value = false
   }
 }
 
 async function handlePackCreated(packId: string): Promise<void> {
+  if (session.value?.user.id !== packEditorUserId) return
+  const wasEditing = editingPack.value !== null
   isPackModalOpen.value = false
+  editingPack.value = null
+  packEditorUserId = null
   await loadPacks()
   await openPack(packId)
+  successMessage.value = wasEditing ? 'El pack se actualizó.' : 'El pack se creó correctamente.'
 }
 
 function showPackList(): void {
-  packDetailRequestId += 1
+  packDetailRequests.invalidate()
   activePackId.value = ''
   activePack.value = null
   packDetailError.value = ''
@@ -215,28 +285,86 @@ function clearFilters(): void {
   selectedPackId.value = ''
 }
 
+function openNextPackAction(): void {
+  if (bots.value.length < 2) {
+    openBotForm()
+  } else {
+    openPackEditor(null)
+  }
+}
+
+function openPackEditor(pack: PackRecord | null): void {
+  packEditorUserId = session.value?.user.id ?? null
+  editingPack.value = pack
+  isPackModalOpen.value = true
+}
+
+async function confirmDeletePack(pack: PackRecord): Promise<void> {
+  if (!window.confirm(`¿Eliminar el pack “${pack.name}”? Esta acción no se puede deshacer.`)) return
+
+  const deletingUserId = session.value?.user.id
+  packsError.value = ''
+  try {
+    await deletePack(pack.id)
+    if (session.value?.user.id !== deletingUserId) return
+    packs.value = packs.value.filter((savedPack) => savedPack.id !== pack.id)
+    delete packBotIdsByPack.value[pack.id]
+    if (selectedPackId.value === pack.id) selectedPackId.value = ''
+    if (activePackId.value === pack.id) {
+      packDetailRequests.invalidate()
+      activePackId.value = ''
+      activePack.value = null
+      activeView.value = 'packs'
+    }
+    successMessage.value = `El pack ${pack.name} se eliminó.`
+  } catch (error) {
+    packsError.value =
+      error instanceof Error
+        ? `No se pudo eliminar el pack: ${error.message}`
+        : 'No se pudo eliminar el pack.'
+  }
+}
+
+function handleSearchShortcut(event: KeyboardEvent): void {
+  const target = event.target
+  if (
+    event.key !== '/' ||
+    !searchInput.value ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.altKey ||
+    (target instanceof HTMLElement &&
+      (target.isContentEditable ||
+        target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT'))
+  ) {
+    return
+  }
+
+  event.preventDefault()
+  searchInput.value?.focus()
+}
+
 async function loadBots(userId: string): Promise<void> {
-  const currentRequest = ++requestId
+  const currentRequest = botRequests.begin()
   isLoading.value = true
   errorMessage.value = ''
 
   try {
-    const client = getSupabaseClient()
-    const { data, error } = await client.from('bots').select('*').order('name', { ascending: true })
-
-    if (error) throw error
-    if (currentRequest === requestId && session.value?.user.id === userId) {
+    const data = await fetchBotRecords(userId)
+    if (botRequests.isCurrent(currentRequest) && session.value?.user.id === userId) {
       bots.value = data
     }
   } catch (error) {
-    if (currentRequest === requestId) {
+    if (botRequests.isCurrent(currentRequest)) {
       errorMessage.value =
         error instanceof Error
           ? `No se pudo cargar el bolso: ${error.message}`
           : 'No se pudo cargar el bolso. Inténtalo de nuevo.'
     }
   } finally {
-    if (currentRequest === requestId) isLoading.value = false
+    if (botRequests.isCurrent(currentRequest)) isLoading.value = false
   }
 }
 
@@ -248,11 +376,11 @@ function onAuthStateChange(nextSession: Session | null): void {
   if (!authInitialized) return
 
   if (!nextSession) {
-    requestId += 1
-    guildRequestId += 1
+    botRequests.invalidate()
+    guildRequests.invalidate()
     bots.value = []
-    packsRequestId += 1
-    packDetailRequestId += 1
+    packRequests.invalidate()
+    packDetailRequests.invalidate()
     packs.value = []
     packBotIdsByPack.value = {}
     selectedPackId.value = ''
@@ -260,20 +388,33 @@ function onAuthStateChange(nextSession: Session | null): void {
     activePack.value = null
     activeView.value = 'inventory'
     isPackModalOpen.value = false
+    packEditorUserId = null
     packsError.value = ''
     packDetailError.value = ''
     guilds.value = []
     selectedGuildId.value = ''
     guildsError.value = ''
     inviteError.value = ''
+    inviteMessage.value = ''
+    successMessage.value = ''
+    accountMessage.value = ''
     isBotModalOpen.value = false
     editingBot.value = null
     isLoading.value = false
+    isPacksLoading.value = false
+    isGuildsLoading.value = false
+    isPackDetailLoading.value = false
     errorMessage.value = ''
     return
   }
 
   if (nextSession.user.id !== previousUserId) {
+    botRequests.invalidate()
+    guildRequests.invalidate()
+    packRequests.invalidate()
+    packDetailRequests.invalidate()
+    accountMessage.value = ''
+    successMessage.value = ''
     bots.value = []
     void loadBots(nextSession.user.id)
     packs.value = []
@@ -282,17 +423,35 @@ function onAuthStateChange(nextSession: Session | null): void {
     activePackId.value = ''
     activePack.value = null
     activeView.value = 'inventory'
+    isPackModalOpen.value = false
+    editingPack.value = null
+    packEditorUserId = null
+    isBotModalOpen.value = false
+    editingBot.value = null
+    searchQuery.value = ''
+    selectedCategory.value = 'Todas'
+    inviteError.value = ''
+    inviteMessage.value = ''
+    guildsError.value = ''
     void loadPacks()
     void loadGuilds(nextSession)
-  } else if (
-    nextSession.provider_token !== previousSession?.provider_token &&
-    nextSession.provider_token
-  ) {
-    void loadGuilds(nextSession)
+  } else if (nextSession.provider_token !== previousSession?.provider_token) {
+    if (nextSession.provider_token) {
+      void loadGuilds(nextSession)
+    } else {
+      guildRequests.invalidate()
+      guilds.value = []
+      selectedGuildId.value = ''
+      isGuildsLoading.value = false
+      guildsError.value =
+        'La autorización de Discord ya no está disponible. Vuelve a conectar tu cuenta para consultar tus servidores.'
+    }
   }
 }
 
 onMounted(async () => {
+  window.addEventListener('keydown', handleSearchShortcut)
+
   try {
     const client = getSupabaseClient()
     const { data, error } = await client.auth.getSession()
@@ -320,10 +479,14 @@ onMounted(async () => {
   }
 })
 
-onUnmounted(() => authSubscription?.unsubscribe())
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleSearchShortcut)
+  authSubscription?.unsubscribe()
+})
 
 async function signInWithDiscord(): Promise<void> {
   errorMessage.value = ''
+  accountMessage.value = ''
   try {
     const { error } = await getSupabaseClient().auth.signInWithOAuth({
       provider: 'discord',
@@ -346,6 +509,7 @@ async function signOut(): Promise<void> {
   try {
     const { error } = await getSupabaseClient().auth.signOut()
     if (error) throw error
+    accountMessage.value = 'Sesión cerrada correctamente.'
   } catch (error) {
     errorMessage.value =
       error instanceof Error
@@ -452,6 +616,11 @@ async function signOut(): Promise<void> {
               v-model="selectedGuildId"
               aria-label="Servidor de destino"
               :disabled="isGuildsLoading || guilds.length === 0"
+              :title="
+                guilds.length === 0
+                  ? 'Conecta Discord y autoriza el acceso a tus servidores.'
+                  : 'Selecciona el servidor de destino.'
+              "
             >
               <option value="" disabled>
                 {{
@@ -483,6 +652,31 @@ async function signOut(): Promise<void> {
           </svg>
         </button>
       </header>
+      <div
+        v-if="session && !guildsError && !isGuildsLoading && guilds.length === 0"
+        class="notice notice-info"
+        role="status"
+      >
+        No encontramos servidores que puedas administrar. Revisa tus permisos en Discord o vuelve a
+        autorizar el acceso.
+        <button type="button" @click="signInWithDiscord">Reconectar Discord</button>
+      </div>
+      <div v-if="successMessage" class="notice notice-success" role="status" aria-live="polite">
+        {{ successMessage }}
+      </div>
+      <div v-if="accountMessage" class="notice notice-success" role="status" aria-live="polite">
+        {{ accountMessage }}
+      </div>
+      <div v-if="guildsError" class="notice notice-error" role="alert">
+        <span>{{ guildsError }}</span>
+        <button type="button" @click="signInWithDiscord">Reconectar Discord</button>
+      </div>
+      <div v-if="inviteError" class="notice notice-error" role="alert">
+        {{ inviteError }}
+      </div>
+      <div v-if="inviteMessage" class="notice notice-success" role="status" aria-live="polite">
+        {{ inviteMessage }}
+      </div>
 
       <section v-if="activeView === 'inventory'" class="inventory">
         <div class="page-heading">
@@ -510,6 +704,7 @@ async function signOut(): Promise<void> {
               <path d="m16 16 4 4" />
             </svg>
             <input
+              ref="searchInput"
               v-model="searchQuery"
               type="search"
               placeholder="Buscar bots, notas, etiquetas..."
@@ -542,13 +737,6 @@ async function signOut(): Promise<void> {
             Reintentar
           </button>
         </div>
-        <div v-if="guildsError" class="notice notice-error" role="alert">
-          {{ guildsError }}
-        </div>
-        <div v-if="inviteError" class="notice notice-error" role="alert">
-          {{ inviteError }}
-        </div>
-
         <div v-if="!session && !isLoading && !errorMessage" class="status-panel sign-in-panel">
           <span class="status-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none">
@@ -576,7 +764,8 @@ async function signOut(): Promise<void> {
             </svg>
           </span>
           <h2>Tu bolso está listo</h2>
-          <p>Cuando guardes bots, aparecerán aquí para que los encuentres fácilmente.</p>
+          <p>Agrega tu primer bot y quedará disponible para buscarlos e invitarlos.</p>
+          <button class="primary-button" type="button" @click="openBotForm()">Agregar bot</button>
         </div>
 
         <div
@@ -598,6 +787,11 @@ async function signOut(): Promise<void> {
                   class="card-invite-button"
                   type="button"
                   :disabled="!selectedGuildId"
+                  :title="
+                    !selectedGuildId
+                      ? 'Selecciona un servidor administrable en la cabecera.'
+                      : 'Abre Discord para invitar este bot.'
+                  "
                   :aria-label="`Invitar ${bot.name} al servidor seleccionado`"
                   @click="inviteBot(bot)"
                 >
@@ -610,6 +804,14 @@ async function signOut(): Promise<void> {
                   @click="openBotForm(bot)"
                 >
                   Editar
+                </button>
+                <button
+                  class="card-delete-button"
+                  type="button"
+                  :aria-label="`Eliminar ${bot.name} del inventario`"
+                  @click="confirmDeleteBot(bot)"
+                >
+                  Eliminar
                 </button>
               </div>
             </div>
@@ -696,38 +898,57 @@ async function signOut(): Promise<void> {
               Reintentar
             </button>
           </div>
-          <ol
-            v-else-if="activePack"
-            class="pack-detail-list"
-            aria-label="Bots del pack en orden de invitación"
-          >
-            <li v-for="(bot, index) in activePack.bots" :key="bot.id" class="pack-detail-item">
-              <span class="pack-step-number">{{ String(index + 1).padStart(2, '0') }}</span>
-              <img
-                v-if="bot.avatar_url"
-                class="pack-detail-avatar"
-                :src="bot.avatar_url"
-                :alt="`Avatar de ${bot.name}`"
-              />
-              <span v-else class="pack-detail-avatar pack-bot-avatar-fallback" aria-hidden="true">
-                {{ bot.name.slice(0, 1).toUpperCase() }}
-              </span>
-              <div class="pack-detail-copy">
-                <h2>{{ bot.name }}</h2>
-                <span class="bot-id">ID · {{ bot.client_id }}</span>
-                <p>{{ bot.description || 'Sin descripción disponible.' }}</p>
-              </div>
+          <template v-else-if="activePack">
+            <div class="pack-management-actions">
               <button
-                class="primary-button pack-invite-button"
+                class="secondary-button"
                 type="button"
-                :disabled="!selectedGuildId"
-                :aria-label="`Invitar ${bot.name} al servidor ${selectedGuildName || 'seleccionado'}`"
-                @click="inviteBot(bot)"
+                @click="openPackEditor(activePack.pack)"
               >
-                Invitar
+                Editar orden y bots
               </button>
-            </li>
-          </ol>
+              <button
+                class="card-delete-button"
+                type="button"
+                @click="confirmDeletePack(activePack.pack)"
+              >
+                Eliminar pack
+              </button>
+            </div>
+            <ol class="pack-detail-list" aria-label="Bots del pack en orden de invitación">
+              <li v-for="(bot, index) in activePack.bots" :key="bot.id" class="pack-detail-item">
+                <span class="pack-step-number">{{ String(index + 1).padStart(2, '0') }}</span>
+                <img
+                  v-if="bot.avatar_url"
+                  class="pack-detail-avatar"
+                  :src="bot.avatar_url"
+                  :alt="`Avatar de ${bot.name}`"
+                />
+                <span v-else class="pack-detail-avatar pack-bot-avatar-fallback" aria-hidden="true">
+                  {{ bot.name.slice(0, 1).toUpperCase() }}
+                </span>
+                <div class="pack-detail-copy">
+                  <h2>{{ bot.name }}</h2>
+                  <span class="bot-id">ID · {{ bot.client_id }}</span>
+                  <p>{{ bot.description || 'Sin descripción disponible.' }}</p>
+                </div>
+                <button
+                  class="primary-button pack-invite-button"
+                  type="button"
+                  :disabled="!selectedGuildId"
+                  :title="
+                    !selectedGuildId
+                      ? 'Selecciona un servidor administrable en la cabecera.'
+                      : 'Abre Discord para invitar este bot.'
+                  "
+                  :aria-label="`Invitar ${bot.name} al servidor ${selectedGuildName || 'seleccionado'}`"
+                  @click="inviteBot(bot)"
+                >
+                  Invitar
+                </button>
+              </li>
+            </ol>
+          </template>
         </template>
 
         <template v-else>
@@ -743,7 +964,12 @@ async function signOut(): Promise<void> {
               class="create-bot-button"
               type="button"
               :disabled="bots.length < 2"
-              @click="isPackModalOpen = true"
+              :title="
+                bots.length < 2
+                  ? 'Agrega al menos dos bots para crear un pack.'
+                  : 'Crear un pack con bots en el orden que elijas.'
+              "
+              @click="openPackEditor(null)"
             >
               <span aria-hidden="true">+</span>
               Crear pack
@@ -774,6 +1000,9 @@ async function signOut(): Promise<void> {
                   : 'Agrupa bots para invitarlos uno por uno al servidor elegido.'
               }}
             </p>
+            <button class="primary-button" type="button" @click="openNextPackAction">
+              {{ bots.length < 2 ? 'Agregar bot' : 'Crear pack' }}
+            </button>
           </div>
           <section v-else class="packs-grid" aria-label="Packs guardados">
             <article v-for="pack in packs" :key="pack.id" class="pack-card">
@@ -789,6 +1018,14 @@ async function signOut(): Promise<void> {
               </div>
               <button class="secondary-button" type="button" @click="openPack(pack.id)">
                 Ver pack
+              </button>
+              <button
+                class="card-delete-button"
+                type="button"
+                :aria-label="`Eliminar pack ${pack.name}`"
+                @click="confirmDeletePack(pack)"
+              >
+                Eliminar
               </button>
             </article>
           </section>
@@ -809,6 +1046,8 @@ async function signOut(): Promise<void> {
     v-if="session"
     :open="isPackModalOpen"
     :bots="bots"
+    :pack="editingPack"
+    :initial-bot-ids="packFormBotIds"
     @close="isPackModalOpen = false"
     @created="handlePackCreated"
   />

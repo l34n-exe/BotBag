@@ -69,6 +69,7 @@ Ejecuta estos comandos desde `frontend/`:
 | ---------------------- | ----------------------------------------------------------------- |
 | `npm run dev`          | Servidor de desarrollo.                                           |
 | `npm test`             | Suite automatizada con el test runner integrado de Node.js.       |
+| `npm run test:e2e`     | Flujos de interfaz automatizados con Playwright y Chromium.       |
 | `npm run db:start`     | Inicia el stack local de Supabase en Docker y aplica migraciones. |
 | `npm run test:db`      | Ejecuta pruebas pgTAP de packs y políticas RLS en la base local.  |
 | `npm run db:stop`      | Detiene los servicios Supabase locales.                           |
@@ -84,12 +85,13 @@ Ejecuta estos comandos desde `frontend/`:
 | Inventario                | Previsualiza bots por ID/enlace OAuth2, guarda metadatos, categoría, etiquetas y notas; evita duplicados. | Parseo de entradas, respuesta de metadatos y traducción de errores de guardado.                        |
 | Búsqueda                  | Filtra por nombre, descripción, categoría, notas y etiquetas; combina categoría y pertenencia a packs.    | Casos de búsqueda, filtros combinados, limpieza y deduplicación de etiquetas.                          |
 | Servidores e invitaciones | Filtra servidores con permisos de administración y genera enlaces OAuth2 con destino y permisos.          | Permisos válidos/insuficientes, datos malformados, token vencido y parámetros de invitación inválidos. |
-| Packs                     | Exige nombre y al menos dos bots únicos; persiste la selección en orden y muestra invitación individual.  | Validaciones unitarias y pruebas pgTAP de transacción, orden y errores por bots ajenos.                |
+| Packs                     | Exige nombre y al menos dos bots únicos; permite editar, reordenar y eliminar packs.                      | Validaciones unitarias, pruebas pgTAP y flujos E2E de edición y orden.                                 |
 | Aislamiento RLS           | Limita lecturas, modificaciones y eliminaciones al propietario; restringe la RPC a usuarios autenticados. | Pruebas pgTAP con dos usuarios autenticados y un usuario anónimo sobre las tablas reales.              |
+| Flujos de interfaz        | Inicia OAuth de Discord, agrega/edita/filtra bots, organiza packs e invita bots.                          | Playwright con API de Supabase y Discord simuladas; no requiere credenciales reales.                   |
 
-Las pruebas de frontend usan respuestas HTTP controladas y cubren casos exitosos y límites sin depender de credenciales externas. Las pruebas de base de datos aplican las migraciones a un Supabase local y verifican RLS/RPC sobre PostgreSQL; no requieren enlazar ni modificar el proyecto remoto. La autenticación Discord real y las llamadas a Discord deben verificarse con la configuración del proyecto.
+Las pruebas unitarias y E2E usan respuestas HTTP controladas y cubren casos exitosos y límites sin depender de credenciales externas. Playwright requiere instalar Chromium con `npx playwright install chromium`. Las pruebas de base de datos aplican las migraciones a un Supabase local y verifican RLS/RPC sobre PostgreSQL; no requieren enlazar ni modificar el proyecto remoto. La autenticación Discord real y las llamadas a Discord deben verificarse con la configuración del proyecto.
 
-La suite pgTAP contiene 21 aserciones sobre el RPC, atomicidad, orden de bots, validaciones, aislamiento entre dos propietarios y permisos anónimos. Se ejecutó el archivo contra PostgreSQL local después de aplicar todas las migraciones; las 21 aserciones resultaron `ok`.
+La suite pgTAP contiene aserciones sobre los RPC de creación/edición, atomicidad, orden de bots, eliminación en cascada, aislamiento entre dos propietarios y permisos anónimos.
 
 ## Decisiones de Diseño Asistidas
 
