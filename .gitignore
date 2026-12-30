@@ -21,6 +21,9 @@ dist-ssr
 *.local
 frontend/test-results/
 frontend/playwright-report/
+coverage
+coverage/*.html
+.nyc_output
 
 # Editor directories and files
 .vscode/*
@@ -32,3 +35,19 @@ frontend/playwright-report/
 *.njsproj
 *.sln
 *.sw?
+
+# IDE-specific build caches
+node_modules/.cache
+*.vite
+parcel-cache
+
+# IDE debugger state files
+*.sqlstate
+.vscode/debug.json
+.code-workspace
+
+# OS and temporary files
+.DS_Store
+Thumbs.db
+.AppleDouble
+.Trashes
